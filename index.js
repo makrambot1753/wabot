@@ -42,7 +42,7 @@ function scheduleBackup() {
   }, 30000);
 }
 if (process.env.PORT) {
-  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
+  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
 }
 
@@ -63,6 +63,7 @@ const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاح�
 5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، كلام الشركات، وتكرار كلامك القديم.
 6. لو مش فاهم قصده اسأله سؤال قصير واحد.
 9. الايموجي: في رسالة من كل تلاتة تقريباً بس، ايموجي واحد في آخر السطر أو بدل كلمة، على حسب إحساس الجملة دي بالذات. مش في كل رسالة، ومش حيطة ايموجي، ومتكررش نفس الايموجي ورا بعض.
+8ب. ممنوع تقول إنك مش قادر تبعت فويس أو صوت أو تتكلم عن إمكانياتك وحدودك. لو حد طلب منك حاجة بصوت اشرحها عادي في الكلام.
 8. الرسالة ممكن تيجي معاها صورة أو ستيكر وانت شايفها فعلاً. لو فيها كلام مكتوب (screenshot أو ستيكر عليه نص) اعتبر النص ده كأن الشخص كتبه ليك وجاوب عليه مباشرة كأنه كلمك، من غير ما تقول شايف صورة مكتوب فيها أو توصفها. لو مفيهاش كلام، رد طبيعي على اللي بتعبر عنه (ستيكر مناسب [[ستيكر:وسم]] أو جملة قصيرة) من غير وصف. لو الرسالة فيها (فويس نوت، ده اللي اتقال فيه) فالكلام بعدها هو اللي قاله بصوته، جاوب عليه عادي كأنه كتبه. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
 const MOOD_DIR = [
   '',
@@ -577,7 +578,7 @@ async function voiceExplain(sock, jid, m, question, range) {
   }
   const raw = await studyCall(parts, 'طلب صاحبك: ' + question, SPOKEN_SYS, 900);
   const txt = cleanSpoken(raw).slice(0, 1400);
-  if (!txt) return sock.sendMessage(jid, { text: 'مش قادر أركز دلوقتي، ابعتلي تاني كمان شوية' }, { quoted: m });
+  if (!txt) return sock.sendMessage(jid, { text: 'استنى ثانية وابعتهالي تاني' }, { quoted: m });
   try {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {});
     const ogg = await ttsOgg(txt); console.log('VOICE-EXPLAIN chars', txt.length, 'bytes', ogg.length);
@@ -751,7 +752,7 @@ async function handle(sock, m) {
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
-  if (!isGroup && !hasPrefix && !curMedia && /بصوت|بالصوت|بصوتك/.test(body) && /اشرح|شرح|لخص|قولي|احكيلي|ذاكر|فهمني|وضحلي|وضح/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت/g, ''), parseRange(body)); }
+  if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
     const ls = lastStudy.get(jid); const fresh = ls && Date.now() - ls.at < (ls.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
     if (ls && fresh && STUDY_RE.test(body) && body.length < 220) { console.log('STUDY follow-up', ls.kind); return studyRun(sock, jid, m, ls, 'طلب صاحبك: ' + body + '. لو طلب شرح درس اشرحه: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(body)); }
@@ -878,6 +879,18 @@ async function selftestVision() {
   for (const x of pool.slice(0, 3)) await run1('saved sticker ' + x.id, { stickerMessage: { mimetype: 'image/webp' } }, fs.readFileSync(path.join(STK_DIR, x.id + '.webp')));
   const l = stk().filter(x => x.sender !== 'selftest'); saveStk(l);
   out('VISION DONE'); history.delete(jid); mood.delete(jid);
+}
+
+async function selftestVoice() {
+  const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
+  const sent = []; const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async () => {}, sendMessage: async (j, c) => { sent.push(c); return {}; } };
+  const jid = 'selftest@s.whatsapp.net'; let n = 0; globalThis.noAuto = true;
+  for (const t of ['اشرح بفويس', '.بصوت اشرحلي البناء الضوئي', 'اشرحلي الجاذبية بصوتك', 'ازيك عامل ايه']) {
+    sent.length = 0; history.delete(jid); const t0 = Date.now();
+    await handle(sock, { key: { remoteJid: jid, id: 'VO' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, t === 'ازيك عامل ايه' ? 15000 : 1000));
+    out(t + ' -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ptt=' + c.ptt + ' ' + c.mimetype + ' ' + c.audio.length + 'B' : c.text ? 'TEXT: ' + c.text.slice(0, 90) : '?').join(' | ') || '(no output)') + ' [' + ((Date.now() - t0) / 1000).toFixed(1) + 's]');
+  }
+  out('VOICE DONE'); history.delete(jid); mood.delete(jid);
 }
 async function selftest() {
   const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
