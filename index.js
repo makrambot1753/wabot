@@ -77,24 +77,58 @@ const RIDDLES = [
 let aiChain = Promise.resolve();
 let lastAiAt = 0;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const recent = new Map();
+const LENS = ['ردك كلمة أو كلمتين بس', 'ردك جملة قصيرة واحدة', 'ردك جملة واحدة', 'ردك سطرين بالكتير', 'ردك جملة قصيرة', 'ردك كلمتين تلاتة'];
+const toks = (t) => String(t).replace(/[^\u0600-\u06FFa-z0-9 ]/gi, ' ').split(/\s+/).filter(Boolean);
+function tooClose(t, list) {
+  const a = toks(t); if (!a.length) return false;
+  const sa = new Set(a);
+  for (const p of list) {
+    const b = toks(p); if (!b.length) continue;
+    const sb = new Set(b); let inter = 0; for (const x of sa) if (sb.has(x)) inter++;
+    if (inter / Math.min(sa.size, sb.size) >= 0.6 && Math.min(sa.size, sb.size) >= 2) return true;
+    if (a.length >= 2 && b.length >= 2 && a[0] === b[0] && a[1] === b[1]) return true;
+    if (a[0] === b[0] && a[0].length > 2 && Math.random() < 0.7) return true;
+  }
+  return false;
+}
 async function aiOnce(prompt, key) {
-  const msgs = [{ role: 'system', content: SYS }, ...(key ? hist(key) : []), { role: 'user', content: prompt }];
+  const rec = key ? (recent.get(key) || []) : [];
   const call = async (url, body, headers = {}) => {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(40000) });
+    if (r.status === 429) { await sleep(6000); throw new Error(url.split('/')[2] + ' 429'); }
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
     const j = await r.json(); const t = j.choices?.[0]?.message?.content?.trim(); if (!t) throw new Error('empty'); return t;
   };
-  const done = (t) => { if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', t); } return t; };
+  const build = (extra) => {
+    const sysx = SYS + '\n\nالمرة دي: ' + pick(LENS) + '.' + (rec.length ? '\nردودك الأخيرة في الشات ده (ممنوع تكرر كلامها ولا بدايتها ولا شكلها، قول حاجة مختلفة خالص):\n- ' + rec.slice(-8).join('\n- ') : '') + (extra ? '\n' + extra : '');
+    return [{ role: 'system', content: sysx }, ...(key ? hist(key) : []), { role: 'user', content: prompt }];
+  };
+  const done = (t) => { if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', t); const r = recent.get(key) || []; r.push(String(t).slice(0, 120)); while (r.length > 12) r.shift(); recent.set(key, r); } return t; };
   let groqKey = process.env.GROQ_KEY || '';
   try { groqKey = groqKey || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (groqKey) for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
-      try { return done(await call('https://api.groq.com/openai/v1/chat/completions', { model, temperature: 0.9, reasoning_effort: 'low', max_completion_tokens: 500, messages: msgs }, { authorization: 'Bearer ' + groqKey })); } catch (e) { console.error('ai fail', model, e.message); }
+  const gen = async (extra) => {
+    const msgs = build(extra);
+    for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
+      if (!groqKey) break;
+      for (const pen of [true, false]) {
+        try {
+          const body = { model, temperature: 1.1, top_p: 0.95, reasoning_effort: 'low', max_completion_tokens: 400, messages: msgs };
+          if (pen) { body.frequency_penalty = 0.8; body.presence_penalty = 0.6; }
+          return await call('https://api.groq.com/openai/v1/chat/completions', body, { authorization: 'Bearer ' + groqKey });
+        } catch (e) { console.error('ai fail', model, pen, e.message); }
+      }
     }
     if (Date.now() - lastAiAt >= 46000) {
       lastAiAt = Date.now();
-      try { return done(await call('https://text.pollinations.ai/openai', { model: 'openai-fast', temperature: 1, messages: msgs })); } catch (e) { console.error('ai fail', e.message); }
+      try { return await call('https://text.pollinations.ai/openai', { model: 'openai-fast', temperature: 1.1, messages: msgs }); } catch (e) { console.error('ai fail', e.message); }
     }
+    return null;
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let t = await gen();
+    if (t && rec.length && tooClose(t, rec)) { console.log('RETRY close'); const t2 = await gen('الرد اللي كنت هتقوله شبه ردود قديمة. غيّره تماماً: كلمات وبداية وطول مختلفين.'); if (t2) t = t2; }
+    if (t) return done(t);
     await sleep(8000);
   }
   return null;
@@ -306,4 +340,4 @@ async function start() {
     }
   });
 }
-if (process.env.TEST_AI) { for (const q of ["ازيك يا باشا","قولي نصيحة للمذاكرة","انت مين؟"]) console.log("TEST", await ai(q, "t")); process.exit(0); } else start();
+if (process.env.TEST_AI) { for (const q of (process.env.TEST_Q ? process.env.TEST_Q.split("|") : ["ازيك يا باشا","قولي نصيحة للمذاكرة","انت مين؟"])) console.log("TEST", await ai(q, "t")); process.exit(0); } else start();
