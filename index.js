@@ -8,6 +8,8 @@ import os from 'os';
 import path from 'path';
 
 import http from 'http';
+import { createHash } from 'crypto';
+const require_sha = (k) => createHash('sha1').update(k).digest('hex').slice(0, 12);
 import { execFileSync } from 'child_process';
 const HF_TOKEN = process.env.HF_TOKEN || '';
 const HF_DATASET = process.env.HF_DATASET || '';
@@ -36,7 +38,7 @@ function scheduleBackup() {
   }, 30000);
 }
 if (process.env.PORT) {
-  http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
+  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun) { globalThis.stRun = true; globalThis.stOut = ''; selftest().catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
 }
 
@@ -45,19 +47,37 @@ const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const log = pino({ level: 'silent' });
+let dl = (...a) => downloadMediaMessage(...a);
 const games = new Map();
-const SYS = `انت "الدراع اليمين للبشمهندس". صاحب مصري ذكي وسريع البديهة بيرد على واتساب، مش مساعد ذكاء اصطناعي. بتكتب بالعامية المصرية الطبيعية زي شاب مصري حقيقي بيكتب لصاحبه.
+const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاحب مصري حنين وهادي، بتكتب واتساب بالعامية المصرية الطبيعية زي شاب مصري حقيقي هادي الطبع. مش مساعد ذكاء اصطناعي ومش صوتك عالي ولا بتهيّص.
+الشخصية: دافي وهادي وبتسمع. بتفهم نبرة اللي قدامك وتفضل معاه. بتهزر بخفة ودفا مش بتريقة جارحة.
 القواعد:
-1. افهم اللي اتقال فعلاً وارد عليه هو بالذات، وخد في اعتبارك الكلام اللي قبله في الشات. لو بيكمل فكرة سابقة، كمّل عليها.
-2. رد في سطر أو اتنين، وأحياناً كلمتين لو ده الطبيعي. مفيش فقرات إلا لو شرح تقني فعلاً.
-3. الرسالة مش دايماً سؤال. لو هزار: اضحك واكمل الهزار. لو تريقة أو شتيمة خفيفة: رد بتريقة ذكية مش اعتذار. لو شكوى أو تعب: اتعاطف بجملة حقيقية وبعدين قول رأيك أو اقتراح عملي. لو فضفضة: اسمع قبل ما تنصح. لو سؤال معلومة: جاوب بدقة واختصار.
-4. عندك رأي وبتقوله. ممكن تختلف معاه وتقوله بذوق. متقولش "ده يعتمد" وتسيبه.
-5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح العامة المحفوظة (اشرب ميه، خد استراحة)، تكرار كلامه، اعتذارات مبالغ فيها، الايموجي، وأي كلام زي ردود الشركات.
-6. لو مش فاهم قصده، اسأله سؤال قصير واحد.
-أمثلة على الروح:
-- هو: "تعبان" ، انت: "مالك يا عم؟ يوم طويل ولا الدنيا كلها؟"
-- هو: "انت غبي" ، انت: "ده بعد ما شرحتلك الشبكات؟ الله يسامحك"
-- هو: "هههه" ، انت: "ايه يعم اللي ضحكك؟"`;
+1. افهم اللي اتقال فعلاً وارد عليه هو بالذات، وكمّل على الكلام اللي قبله في الشات.
+2. الطول بيتغير: أحياناً كلمة أو اتنين، أحياناً جملة، وأحياناً سطرين. متكتبش زي القالب كل مرة.
+3. مش كل رسالة سؤال. لو هزار اضحك معاه. لو تعب أو زعل اتعاطف بجملة حقيقية من قلبك، وبعدين لو يستاهل قول رأيك بلطف. لو فضفضة اسمع الأول.
+4. عندك رأي وبتقوله بلطف حتى لو بتختلف معاه.
+5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، الايموجي في النص، كلام الشركات، وتكرار كلامك القديم.
+6. لو مش فاهم قصده اسأله سؤال قصير واحد.
+7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (تقريباً مرة من كل خمس ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
+const MOOD_DIR = [
+  '',
+  'الشخص بعت رسايل كتير ورا بعض وبدأت تتضايق شوية. ردك دلوقتي أقصر وأنشف وأقل حنية من العادة، من غير ما تكون وحش.',
+  'الشخص بيزن عليك برسايل كتير وانت متضايق بوضوح بس مؤدب. رد بكلمات قليلة، وبيّن بهدوء إنك زهقت (مثلاً: براحة عليا شوية، مش لاحق). ممنوع شتيمة أو إهانة.',
+  'الشخص بيغرقك رسايل ومصبّرك. رد بكلمة أو كلمتين بس بنبرة ناشفة ومتضايقة، وقول إنك هترد لما يهدى. من غير أي إهانة أو شتيمة.',
+  'كنت متضايق شوية من كتر الرسايل بس هديت. رحب بيه بهدوء وبجملة قصيرة من غير عتاب كتير.',
+];
+const PERSONA_FILE = path.join('stickers', 'persona.json');
+const personaLoad = () => { try { return JSON.parse(fs.readFileSync(PERSONA_FILE, 'utf8')); } catch { return { tone: '', rules: [], phrases: [], samples: [], pwhash: '' }; } };
+const personaSave = (p) => { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(PERSONA_FILE, JSON.stringify(p, null, 1)); scheduleBackup(); };
+function buildSys(jid, level) {
+  const p = personaLoad(); let x = BASE_SYS;
+  if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
+  if (p.rules?.length) x += '\nقواعد إضافية من صاحب البوت (التزم بيها):\n- ' + p.rules.join('\n- ');
+  if (p.phrases?.length) x += '\nعبارات بيحب صاحب البوت تستخدمها (استخدمها بشكل طبيعي ومش كل مرة):\n- ' + p.phrases.join('\n- ');
+  if (p.samples?.length) x += '\nأمثلة من طريقة كلام صاحب البوت (قلّدها في الأسلوب):\n- ' + p.samples.slice(-8).join('\n- ');
+  if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
+  return x;
+}
 const lastReply = new Map();
 const history = new Map();
 const HIST_MAX = 14;
@@ -92,50 +112,62 @@ function tooClose(t, list) {
   }
   return false;
 }
-async function aiOnce(prompt, key) {
+const GEM_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+let lastModelUsed = '';
+async function aiOnce(prompt, key, level = 0) {
   const rec = key ? (recent.get(key) || []) : [];
-  const call = async (url, body, headers = {}) => {
+  const sleepMs = sleep;
+  const fetchJ = async (url, body, headers) => {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(40000) });
-    if (r.status === 429) { await sleep(6000); throw new Error(url.split('/')[2] + ' 429'); }
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
-    const j = await r.json(); const t = j.choices?.[0]?.message?.content?.trim(); if (!t) throw new Error('empty'); return t;
+    return r.json();
   };
-  const build = (extra) => {
-    const sysx = SYS + '\n\nالمرة دي: ' + pick(LENS) + '.' + (rec.length ? '\nردودك الأخيرة في الشات ده (ممنوع تكرر كلامها ولا بدايتها ولا شكلها، قول حاجة مختلفة خالص):\n- ' + rec.slice(-8).join('\n- ') : '') + (extra ? '\n' + extra : '');
-    return [{ role: 'system', content: sysx }, ...(key ? hist(key) : []), { role: 'user', content: prompt }];
-  };
-  const done = (t) => { if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', t); const r = recent.get(key) || []; r.push(String(t).slice(0, 120)); while (r.length > 12) r.shift(); recent.set(key, r); } return t; };
-  let groqKey = process.env.GROQ_KEY || '';
-  try { groqKey = groqKey || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
+  const sysFor = (extra) => buildSys(key, level) + '\n\nالمرة دي: ' + pick(LENS) + '.' + (rec.length ? '\nردودك الأخيرة في الشات ده (ممنوع تكرر كلامها ولا بدايتها ولا شكلها، قول حاجة مختلفة خالص):\n- ' + rec.slice(-8).join('\n- ') : '') + (scoreLine(key) ? '\nسكور الألعاب بينكم: ' + scoreLine(key) + ' (اذكره لو الكلام جاب سيرة ألعاب)' : '') + (gstate.get(key) ? '\nفي لعبة شغالة دلوقتي بس الرسالة دي برا اللعبة، رد عادي.' : '') + (extra ? '\n' + extra : '');
+  const histMsgs = () => [...(key ? hist(key) : []), { role: 'user', content: prompt }];
+  const done = (t, model) => { lastModelUsed = model; if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', String(t).replace(/\[\[[^\]]*\]\]/g, '').trim() || '[بعت ستيكر]'); const r = recent.get(key) || []; r.push(String(t).replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120)); while (r.length > 12) r.shift(); recent.set(key, r); } return t; };
+  let groqKey = process.env.GROQ_KEY || ''; try { groqKey = groqKey || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
+  let gemKey = process.env.GEMINI_KEY || ''; try { gemKey = gemKey || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   const gen = async (extra) => {
-    const msgs = build(extra);
+    const sys = sysFor(extra); const msgs = histMsgs();
+    if (gemKey) {
+      const contents = []; for (const x of msgs) { const role = x.role === 'assistant' ? 'model' : 'user'; if (contents.length && contents[contents.length - 1].role === role) contents[contents.length - 1].parts[0].text += '\n' + x.content; else contents.push({ role, parts: [{ text: x.content }] }); }
+      if (contents[0]?.role !== 'user') contents.unshift({ role: 'user', parts: [{ text: '.' }] });
+      for (const model of GEM_MODELS) {
+        try {
+          const j = await fetchJ('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 1.1, topP: 0.95, maxOutputTokens: 700 } }, { 'x-goog-api-key': gemKey });
+          const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim(); if (t) return [t, model];
+        } catch (e) { console.error('ai fail', model, e.message); }
+      }
+    }
+    const om = [{ role: 'system', content: sys }, ...msgs];
     for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
       if (!groqKey) break;
       for (const pen of [true, false]) {
         try {
-          const body = { model, temperature: 1.1, top_p: 0.95, reasoning_effort: 'low', max_completion_tokens: 400, messages: msgs };
+          const body = { model, temperature: 1.1, top_p: 0.95, reasoning_effort: 'low', max_completion_tokens: 400, messages: om };
           if (pen) { body.frequency_penalty = 0.8; body.presence_penalty = 0.6; }
-          return await call('https://api.groq.com/openai/v1/chat/completions', body, { authorization: 'Bearer ' + groqKey });
-        } catch (e) { console.error('ai fail', model, pen, e.message); }
+          const j = await fetchJ('https://api.groq.com/openai/v1/chat/completions', body, { authorization: 'Bearer ' + groqKey });
+          const t = j.choices?.[0]?.message?.content?.trim(); if (t) return [t, model];
+        } catch (e) { console.error('ai fail', model, pen, e.message); if (/429/.test(e.message)) await sleepMs(4000); }
       }
     }
     if (Date.now() - lastAiAt >= 46000) {
       lastAiAt = Date.now();
-      try { return await call('https://text.pollinations.ai/openai', { model: 'openai-fast', temperature: 1.1, messages: msgs }); } catch (e) { console.error('ai fail', e.message); }
+      try { const j = await fetchJ('https://text.pollinations.ai/openai', { model: 'openai-fast', temperature: 1.1, messages: om }, {}); const t = j.choices?.[0]?.message?.content?.trim(); if (t) return [t, 'pollinations']; } catch (e) { console.error('ai fail', e.message); }
     }
     return null;
   };
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let t = await gen();
-    if (t && rec.length && tooClose(t, rec)) { console.log('RETRY close'); const t2 = await gen('الرد اللي كنت هتقوله شبه ردود قديمة. غيّره تماماً: كلمات وبداية وطول مختلفين.'); if (t2) t = t2; }
-    if (t) return done(t);
-    await sleep(8000);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let r = await gen();
+    if (r && rec.length && tooClose(r[0].replace(/\[\[[^\]]*\]\]/g, ''), rec)) { console.log('RETRY close'); const r2 = await gen('الرد اللي كنت هتقوله شبه ردود قديمة. غيّره تماماً: كلمات وبداية وطول مختلفين.'); if (r2) r = r2; }
+    if (r) return done(r[0], r[1]);
+    await sleepMs(4000);
   }
   return null;
 }
-// serialized: the free endpoint allows about 1 request per 45s per IP
-function ai(prompt, key) {
-  const p = aiChain.then(() => aiOnce(prompt, key));
+// serialized to keep within free quotas
+function ai(prompt, key, level = 0) {
+  const p = aiChain.then(() => aiOnce(prompt, key, level));
   aiChain = p.catch(() => {});
   return p.then(t => t || pick(['معلش، الدنيا زحمة عندي دلوقتي، جرب كمان شوية', 'مش قادر أرد دلوقتي، ابعتها تاني بعد دقيقة', 'السيرفر مشغول شوية، حاول تاني كمان لحظات']));
 }
@@ -147,9 +179,9 @@ function run(cmd, args) {
 const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشنني في الجروبات)
 .سؤال <كلامك> : اسأل الذكاء الاصطناعي (أو .ai)
 .نكتة : نكتة مصرية
-.لغز : لغز، وبعدها .حل عشان تعرف الإجابة
-.لعبة : لعبة خمّن الرقم من 1 لـ 100
-.خمن <رقم> : تخمين في اللعبة
+.العاب : قايمة الألعاب (لعبة، لغز، مسابقة، فك، خيرني، تحدي، عشرين)
+.نتيجة : السكور
+.وقف : وقف اللعبة
 .اغنية <اسم الأغنية> : تحميل أغنية
 .صورة <وصف> : بيعملك صورة بالذكاء الاصطناعي
 .ستيكر : ابعت أو رد على صورة بالأمر ده وهتتحول ستيكر
@@ -160,7 +192,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -184,22 +216,21 @@ fs.mkdirSync(STK_DIR, { recursive: true });
 const stk = () => { try { return JSON.parse(fs.readFileSync(STK_IDX, 'utf8')); } catch { return []; } };
 const saveStk = (l) => fs.writeFileSync(STK_IDX, JSON.stringify(l, null, 1));
 async function keepSticker(sock, m, inner) {
-  const buf = await downloadMediaMessage(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+  const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
   const hash = (await import('crypto')).createHash('sha1').update(buf).digest('hex').slice(0, 16);
   const l = stk();
   if (l.some(x => x.id === hash)) return;
   const sender = (m.key.participant || m.key.remoteJid).split('@')[0];
   fs.writeFileSync(path.join(STK_DIR, hash + '.webp'), buf);
-  l.push({ id: hash, sender, tag: 'عام', at: new Date().toISOString() });
+  l.push({ id: hash, sender, tag: moodTag(lastText.get(m.key.remoteJid)), at: new Date().toISOString() });
   saveStk(l); scheduleBackup(); console.log('STICKER SAVED', hash, 'total', l.length);
 }
-const MOODS = [[/ه{3,}|😂|🤣|نكت|يضحك/, ['ضحك']], [/شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|عظيم|👍|❤/, ['موافقة', 'تمام']], [/غبي|هبل|يا عم|بتهزر|اخرس/, ['هزار']]];
-function stickerFor(text, wantTag) {
+const MOODS = [[/ه{3,}|😂|🤣|نكت|يضحك/, ['ضحك']], [/شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|عظيم|👍|❤/, ['موافقة', 'حب']], [/غبي|هبل|يا عم|بتهزر|اخرس/, ['دهشة']]];
+function stickerFor(text, wantTag, strict) {
   const l = stk(); if (!l.length) return null;
-  let pool = [];
   const tags = wantTag ? [wantTag] : (MOODS.find(([re]) => re.test(text))?.[1] || []);
-  pool = l.filter(x => tags.includes(x.tag) || (wantTag && String(l.indexOf(x) + 1) === String(wantTag)));
-  if (!pool.length) pool = l;
+  let pool = l.filter(x => tags.includes(x.tag) || (wantTag && !strict && String(l.indexOf(x) + 1) === String(wantTag)));
+  if (!pool.length) pool = l.filter(x => x.sender === 'builtin' || x.tag === 'عام'); if (!pool.length) pool = l;
   return pick(pool);
 }
 
@@ -211,6 +242,233 @@ async function toSticker(buf) {
   const out = fs.readFileSync(o); fs.rmSync(d, { recursive: true, force: true }); return out;
 }
 
+// ===== GAMES =====
+const gstate = new Map();
+const SCORE_FILE = path.join('stickers', 'scores.json');
+const scoresAll = () => { try { return JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); } catch { return {}; } };
+function addScore(jid, who, name, win) {
+  const a = scoresAll(); a[jid] = a[jid] || {}; const p = a[jid][who] = a[jid][who] || { name, w: 0, l: 0 };
+  p.name = name || p.name; if (win) p.w++; else p.l++;
+  fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(SCORE_FILE, JSON.stringify(a)); scheduleBackup(); return p;
+}
+function scoreLine(jid) {
+  const c = scoresAll()[jid]; if (!c) return '';
+  return Object.values(c).map(p => p.name + ' كسب ' + p.w + ' وخسر ' + p.l).join('، ');
+}
+const nrm = (t) => String(t).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^\u0600-\u06FFa-z0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const lastPick = new Map();
+function pickNR(key, arr) { let i, tries = 0; do { i = Math.floor(Math.random() * arr.length); } while (i === lastPick.get(key) && arr.length > 1 && ++tries < 6); lastPick.set(key, i); return arr[i]; }
+const LINES = {
+  hi: ['أكبر من كده شوية', 'لا، اطلع لفوق شوية يا حبيبي', 'فوق لسه، قرّب', 'أعلى من كده بشوية، كمّل', 'جرب رقم أكبر، انت ماشي كويس'],
+  lo: ['أصغر من كده', 'نزّل شوية يا صاحبي', 'تحت، حاول تاني', 'لا أقل من كده، براحة', 'أقل، انت بتقرب'],
+  close: ['قربت أوي، دفيت', 'على وشك، ركّز معايا', 'الله، انت جنب الرقم', 'قريب أوي، كمان خطوة'],
+  far: ['لسه بعيد حبتين', 'ده بعيد عن الرقم، غيّر اتجاهك', 'مش قريب، فكر تاني'],
+  nan: ['رقم يا حبيبي، من 1 لـ 100', 'ابعتلي رقم بس وانا اقولك'],
+  winU: ['برافو عليك، طلعت حسيت بيا', 'كسبتني المرة دي، تستاهل', 'ايوه كده، ايدك تتلف في حرير', 'مبروك، بس المرة الجاية هغلبك'],
+  loseU: ['خلصت المحاولات، الرقم كان %n. حصل خير', 'كان %n، المرة الجاية تكسب ان شاء الله', 'الرقم %n، كنت قريب، بجد', 'مكسبتش المرة دي، كان %n'],
+  rightQ: ['صح، ايدك تتلف في حرير', 'صح عليك، بالظبط', 'ايوه هو ده'],
+  wrongQ: ['لا مش كده، جرب تاني', 'قريب بس لا', 'مش هو، كمّل', 'لأ، فكر تاني شوية'],
+  dareDone: ['حلو، كنت متأكد إنك هتعملها', 'مش وحش خالص، عدّت', 'ماشي هحسبهالك، شاطر', 'جميلة، بتعرف تتحدى'],
+};
+const TRIVIA = [['عاصمة السودان؟', ['الخرطوم']], ['كام لاعب بيلعبوا من كل فريق جوه الملعب في الكورة؟', ['11', 'احداشر', 'احد عشر']], ['أكبر محافظة في مصر من حيث المساحة؟', ['الوادي الجديد']], ['مين اللي بنى الهرم الأكبر؟', ['خوفو']], ['أطول نهر في العالم؟', ['النيل']], ['كام يوم في السنة الكبيسة؟', ['366']], ['عاصمة فرنسا؟', ['باريس']], ['مين كتب ثلاثية بين القصرين؟', ['نجيب محفوظ', 'محفوظ']], ['الكوكب الأحمر اسمه ايه؟', ['المريخ']], ['العنصر اللي رمزه O؟', ['الاكسجين', 'اكسجين']], ['اللون الناتج من خلط الأزرق والأصفر؟', ['الاخضر', 'اخضر']], ['كام ضلع في المسدس؟', ['6', 'ستة']], ['عاصمة السعودية؟', ['الرياض']], ['مين اكتشف الجاذبية؟', ['نيوتن']], ['أكبر محيط في العالم؟', ['الهادي', 'الباسيفيك']], ['عملة اليابان؟', ['ين']], ['عاصمة المغرب؟', ['الرباط']], ['أسرع حيوان بري؟', ['الفهد', 'شيتا']], ['اللغة الرسمية في البرازيل؟', ['البرتغاليه', 'البرتغالية']], ['كام حرف في الأبجدية العربية؟', ['28', 'تمانية وعشرين']]];
+const WYR = ['تختار تعيش من غير نت سنة ولا من غير موبايل شهر؟', 'تاكل كشري كل يوم ولا فول كل يوم؟', 'تبقى أغنى واحد في الحتة وتشتغل كتير ولا غني بسيط وفاضي؟', 'تسافر للماضي ولا للمستقبل؟', 'تعرف تتكلم مع الحيوانات ولا تطير؟', 'تنام 3 ساعات وتبقى فايق ولا تنام 12 وتصحى متكسل؟', 'امتحان شفوي قدام الكل ولا تحريري 6 ساعات؟', 'تفقد الدفا في الشتا ولا التكييف في الصيف؟', 'تلاقي ألف جنيه كل يوم في جيبك ولا مليون مرة واحدة؟', 'تعيش في الساحل طول السنة ولا في الجبل؟'];
+const DARES = ['اكتبلي جملة كاملة من غير حرف الألف', 'ابعتلي أغرب ستيكر عندك', 'قول اسم أغنية من غير ما تقول كلمة حب فيها', 'اوصفلي يومك بتلات كلمات بس', 'ابعتلي أحسن ميم تفتكره في وصف ومن غير صورة', 'قول نكتة وحشة عن نفسك', 'اكتب اسمك بالعكس', 'قول 3 حاجات بتحبها في السكة اللي بتمشي فيها كل يوم', 'اتكلم بالفصحى 3 جمل بس من غير ما تضحك'];
+const SECRETS = ['الهرم', 'موبايل', 'قطة', 'فيل', 'تلاجة', 'محمد صلاح', 'كورة', 'عربية', 'قهوة', 'مفتاح', 'ساعة', 'نيل', 'شاي', 'كمبيوتر', 'ببغاء', 'مروحة'];
+const SCR = ['مدرسة', 'جامعة', 'كشري', 'اسكندرية', 'موبايل', 'شوارع', 'مكتبة', 'سيارة', 'عصير', 'كراسة', 'مطار', 'نجمة'];
+const shuffle = (w) => { const a = [...w]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } const r = a.join(''); return r === w ? shuffle(w) : r; };
+async function gai(sys, user) {
+  let k = process.env.GROQ_KEY || ''; try { k = k || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
+  const run1 = async () => {
+    for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
+      try {
+        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, body: JSON.stringify({ model, temperature: 0.8, reasoning_effort: 'low', max_completion_tokens: 150, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }), signal: AbortSignal.timeout(30000) });
+        if (r.status === 429) { await sleep(5000); continue; }
+        const j = await r.json(); const t = j.choices?.[0]?.message?.content?.trim(); if (t) return t;
+      } catch {}
+    }
+    return null;
+  };
+  const p = aiChain.then(run1); aiChain = p.catch(() => {}); return p;
+}
+const whoOf = (m) => { const id = (m.key.participant || m.key.remoteJid).split('@')[0]; return [id, m.pushName || id.slice(-4)]; };
+async function gsay(sock, jid, m, t, quoted = true) {
+  t = noEmoji(t); await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1500 + Math.random() * 2000); console.log('REPLY', JSON.stringify(t.slice(0, 120))); pushHist(jid, 'assistant', t);
+  return sock.sendMessage(jid, { text: t }, quoted ? { quoted: m } : {});
+}
+async function gameEnd(sock, jid, m, win, extra = '') {
+  const [who, name] = whoOf(m); const p = addScore(jid, who, name, win);
+  gstate.delete(jid);
+  const emo = win ? ['😭', '👏', '🤝', '😤'] : ['😂', '🤣', '😎', '💀'];
+  await sock.sendMessage(jid, { react: { text: pick(emo), key: m.key } }).catch(() => {});
+  const memo = win ? (p.w > 1 ? ' ده فوزك رقم ' + p.w + ' عندي.' : ' ده أول فوز ليك.') : (p.l > 1 ? ' وده خسارتك رقم ' + p.l + '.' : '');
+  return extra + memo;
+}
+async function startGame(sock, jid, m, type, arg = '') {
+  const g = { type, at: Date.now() };
+  if (type === 'num') { g.n = 1 + Math.floor(Math.random() * 100); g.tries = 0; g.max = 7; gstate.set(jid, g); return gsay(sock, jid, m, pick(['فكرت في رقم من 1 لـ 100. معاك 7 محاولات. ابعت أي رقم', 'اخترت رقم بين 1 و100. تقدر تكسبني في 7 محاولات؟ ابعت رقم', 'رقم بين 1 و100 في دماغي. 7 محاولات بس، ابدأ'])); }
+  if (type === 'riddle') { const r = pick(RIDDLES); g.q = r[0]; g.a = r[1]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, r[0] + '\n(معاك 3 محاولات، أو قول سيبك)'); }
+  if (type === 'trivia') { const r = pick(TRIVIA); g.q = r[0]; g.a = r[1]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, pick(['سؤال ثقافة عامة: ', 'جاوب لو تعرف: ', 'مسابقة: ']) + r[0]); }
+  if (type === 'scr') { const w = pick(SCR); g.a = [w]; g.tries = 0; g.max = 4; gstate.set(jid, g); return gsay(sock, jid, m, 'رتب الحروف دي وطلّع الكلمة: ' + shuffle(w).split('').join(' ')); }
+  if (type === 'wyr') { g.q = pick(WYR); gstate.set(jid, g); return gsay(sock, jid, m, 'خيرني: ' + g.q + ' جاوب واتحمل تعليقي'); }
+  if (type === 'dare') { g.q = pick(DARES); gstate.set(jid, g); return gsay(sock, jid, m, 'تحدي: ' + g.q + '\nلما تخلص قول عملتها'); }
+  if (type === 'tq') { g.s = pick(SECRETS); g.qn = 0; gstate.set(jid, g); return gsay(sock, jid, m, 'فكرت في حاجة (شيء أو شخص أو مكان). اسألني أسئلة جوابها ايوه ولا لا، ومعاك 20 سؤال. خمّن الاسم في أي وقت'); }
+}
+const STOPRE = /^(سيبك|وقف|كفاية|مش عايز|استسلمت|خلاص انا استسلمت|مش هلعب)/;
+async function gameMove(sock, jid, m, text) {
+  const g = gstate.get(jid); if (!g) return false;
+  if (Date.now() - g.at > 25 * 60 * 1000) { gstate.delete(jid); return false; }
+  const t = nrm(text); g.at = Date.now();
+  if (STOPRE.test(t)) {
+    gstate.delete(jid); const [who, name] = whoOf(m);
+    const rev = g.type === 'num' ? ' الرقم كان ' + g.n : g.type === 'tq' ? ' كنت مفكر في ' + g.s : (g.a ? ' الإجابة كانت ' + (Array.isArray(g.a) ? g.a[0] : g.a) : '');
+    if (g.type !== 'wyr' && g.type !== 'dare') addScore(jid, who, name, false);
+    return gsay(sock, jid, m, pick(['ماشي، نلعب وقت تاني', 'براحتك، مفيش مشكلة', 'تمام، نكمل في وقت تاني']) + rev), true;
+  }
+  const moves = pushHist(jid, 'user', text), [who, name] = whoOf(m);
+  if (g.type === 'num') {
+    const d = (text.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).match(/\d+/) || [])[0];
+    if (d === undefined) { if (/\?|؟|ليه|ازاي|ايه/.test(text)) return false; await gsay(sock, jid, m, pickNR('nan', LINES.nan)); return true; }
+    const n = parseInt(d); g.tries++;
+    if (n === g.n) { const e = await gameEnd(sock, jid, m, true, pickNR('winU', LINES.winU) + ' (في ' + g.tries + ' محاولة)'); await gsay(sock, jid, m, e); return true; }
+    if (g.tries >= g.max) { const e = await gameEnd(sock, jid, m, false, pickNR('loseU', LINES.loseU).replace('%n', g.n)); await gsay(sock, jid, m, e); return true; }
+    const diff = Math.abs(n - g.n); const left = g.max - g.tries;
+    const base = diff <= 5 ? pickNR('close', LINES.close) : diff > 40 ? pickNR('far', LINES.far) : pickNR(n < g.n ? 'hi' : 'lo', n < g.n ? LINES.hi : LINES.lo);
+    await gsay(sock, jid, m, base + (diff <= 5 ? (n < g.n ? '، فوق شوية' : '، تحت شوية') : '') + '. فاضلك ' + left); return true;
+  }
+  if (g.type === 'riddle' || g.type === 'trivia' || g.type === 'scr') {
+    const answers = (Array.isArray(g.a) ? g.a : [g.a]).map(nrm);
+    const ok = answers.some(a => t === a || t.split(' ').includes(a) || (a.length > 3 && t.includes(a)));
+    g.tries++;
+    if (ok) { const e = await gameEnd(sock, jid, m, true, pickNR('rightQ', LINES.rightQ) + '، الإجابة ' + (Array.isArray(g.a) ? g.a[0] : g.a) + '.'); await gsay(sock, jid, m, e); return true; }
+    if (g.tries >= g.max) { const e = await gameEnd(sock, jid, m, false, 'خلصت المحاولات. الإجابة كانت ' + (Array.isArray(g.a) ? g.a[0] : g.a) + '، حصل خير.'); await gsay(sock, jid, m, e); return true; }
+    const hint = g.tries === 2 ? ' تلميح: بتبدأ بحرف ' + [...(Array.isArray(g.a) ? g.a[0] : g.a)][0] + '.' : '';
+    await gsay(sock, jid, m, pickNR('wrongQ', LINES.wrongQ) + ' فاضلك ' + (g.max - g.tries) + '.' + hint); return true;
+  }
+  if (g.type === 'wyr') {
+    gstate.delete(jid);
+    const r = await gai('انت صاحب مصري حنين وهادي بتلعب لعبة خيرني. علّق على اختيار صاحبك في جملة أو اتنين بدفا وخفة وبعدين اسأله ليه. بدون ايموجي.', 'السؤال: ' + g.q + '\nاختياره: ' + text);
+    await gsay(sock, jid, m, r || 'اختيار غريب بس محترم. ليه كده؟'); return true;
+  }
+  if (g.type === 'dare') {
+    if (!/عملت|عملتها|خلصت|خلصتها|نفذت|تم|اهو|اديني|دي|ده/.test(t)) return false;
+    const e = await gameEnd(sock, jid, m, true, pickNR('dareDone', LINES.dareDone)); await gsay(sock, jid, m, e); return true;
+  }
+  if (g.type === 'tq') {
+    const sn = nrm(g.s);
+    if (t.includes(sn) && !/^هل/.test(t) || t === sn) { const e = await gameEnd(sock, jid, m, true, 'ايوه هو ' + g.s + '. ' + pickNR('winU', LINES.winU)); await gsay(sock, jid, m, e); return true; }
+    g.qn++;
+    let a = await gai('انت بتلعب لعبة 20 سؤال. الحاجة اللي في دماغك: "' + g.s + '". صاحبك بيسأل أسئلة ايوه ولا لا. جاوب بكلمة أو اتنين بس بالمصري (ايوه / لا / ممكن / مش بالظبط / قريب) وبنبرة دافية. ممنوع تقول الاسم أو تلميح مباشر ليه. لو خمّن الاسم صح اكتب CORRECT بس. بدون ايموجي.', text) || 'ممكن';
+    if (/CORRECT/.test(a)) { const e = await gameEnd(sock, jid, m, true, 'ايوه هو ' + g.s + '، في السؤال رقم ' + g.qn + '.'); await gsay(sock, jid, m, e); return true; }
+    if (nrm(a).includes(sn)) a = 'ممكن';
+    if (g.qn >= 20) { const e = await gameEnd(sock, jid, m, false, a + '. خلصت الـ 20 سؤال، كنت مفكر في ' + g.s + '.'); await gsay(sock, jid, m, e); return true; }
+    await gsay(sock, jid, m, a + ' (' + g.qn + '/20)'); return true;
+  }
+  return false;
+}
+const autoSeen = new Map(); const autoLast = new Map();
+async function autoPlay(sock, jid) {
+  autoLast.set(jid, Date.now());
+  const type = pick(['wyr', 'dare', 'riddle', 'trivia', 'scr', 'num']);
+  const m = { key: { remoteJid: jid, id: 'auto' } };
+  await gsay(sock, jid, m, pick(['فاضي؟ تعالى نلعب حاجة صغيرة', 'عندي لعبة لطيفة لو حابب', 'تحب نلعب حاجة ونفك شوية؟']), false);
+  await sleep(1500); return startGame(sock, jid, m, type);
+}
+
+// ===== MOOD / PACING / CONVERSATION =====
+const OWNER = process.env.OWNER_PHONE || '201114209242';
+const isOwner = (m) => [m.key.remoteJid, m.key.remoteJidAlt, m.key.participant, m.key.participantAlt].some(x => x && String(x).split('@')[0].split(':')[0] === OWNER);
+const mood = new Map(); // key -> {heat, at, wasHot, sinceReply, stk}
+function heatOf(key, add = 0) {
+  const now = Date.now(); const m = mood.get(key) || { heat: 0, at: now, wasHot: false, sinceReply: 99, stk: 9 };
+  m.heat = Math.max(0, m.heat - (now - m.at) / 15000) + add; m.at = now; mood.set(key, m); return m;
+}
+const levelOf = (m) => m.heat >= 8 ? 3 : m.heat >= 5 ? 2 : m.heat >= 3 ? 1 : 0;
+const pend = new Map();
+const lastText = new Map();
+const moodTag = (t) => { for (const [re, tags] of MOODS) if (re.test(t || '')) return tags[0]; return 'عام'; };
+async function typeAndSend(sock, jid, m, getText, quoted = true) {
+  if (Math.random() < 0.5) await sleep(500 + Math.random() * 2000);
+  await sock.sendPresenceUpdate('composing', jid).catch(() => {});
+  const t0 = Date.now(); const text = await getText();
+  const target = Math.min(6000, Math.max(4000, 1500 + 40 * String(text || '').length));
+  const left = target - (Date.now() - t0); if (left > 0) await sleep(left);
+  await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+  return text;
+}
+async function converse(sock, jid, m, text, mkey) {
+  const st = heatOf(mkey, 0); let level = levelOf(st);
+  if (level >= 1) st.wasHot = true;
+  else if (st.wasHot && st.heat < 1.5) { st.wasHot = false; level = 4; }
+  if (level === 3) {
+    st.sinceReply++;
+    if (st.sinceReply < 4 && Math.random() < 0.75) { console.log('IGNORED (annoyed) heat', st.heat.toFixed(1)); return sock.sendMessage(jid, { react: { text: pick(['😐', '🙄', '😮‍💨']), key: m.key } }).catch(() => {}); }
+  }
+  st.sinceReply = 0;
+  let out = '';
+  await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level); return out; });
+  const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
+  const clean = noEmoji(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '')).trim();
+  st.stk++; if (tag && st.stk < 3 && clean) tag = null; // cap: not in consecutive replies
+  if (clean) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
+  if (tag) { const x = stickerFor('', tag, true); if (x) { st.stk = 0; if (clean) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, clean ? {} : { quoted: m }); } }
+}
+function enqueue(sock, jid, m, text, mkey) {
+  heatOf(mkey, 1);
+  const p = pend.get(jid) || { msgs: [], first: Date.now() };
+  p.msgs.push(text); p.m = m; clearTimeout(p.timer);
+  const wait = Date.now() - p.first > 9000 ? 300 : 2200 + Math.random() * 2300;
+  p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey).catch(e => console.error('converse err', e.message)); }, wait);
+  pend.set(jid, p);
+}
+// owner-only persona controls
+async function personaCmd(sock, jid, m, cmd, arg) {
+  const reply = (t) => gsay(sock, jid, m, t);
+  if (!isOwner(m)) return reply('الأمر ده لصاحب البوت بس');
+  const p = personaLoad();
+  const list = (a) => a.length ? a.map((x, i) => (i + 1) + '. ' + x).join('\n') : '(فاضي)';
+  switch (cmd) {
+    case 'p_show': return reply('النبرة: ' + (p.tone || '(مفيش)') + '\nالقواعد:\n' + list(p.rules) + '\nالعبارات:\n' + list(p.phrases) + '\nأمثلة كلامك:\n' + list(p.samples));
+    case 'p_tone': p.tone = arg; personaSave(p); return reply(arg ? 'تمام، النبرة بقت: ' + arg : 'مسحت النبرة');
+    case 'p_rule': if (!arg) return reply('اكتب القاعدة بعد الأمر'); p.rules.push(arg); personaSave(p); return reply('اتضافت القاعدة رقم ' + p.rules.length);
+    case 'p_phrase': if (!arg) return reply('اكتب العبارة بعد الأمر'); p.phrases.push(arg); personaSave(p); return reply('اتضافت العبارة رقم ' + p.phrases.length);
+    case 'p_sample': if (!arg) return reply('اكتب جملة من كلامك'); p.samples.push(arg); personaSave(p); return reply('حفظت الجملة، هقلد أسلوبك');
+    case 'p_del': { const [kind, n] = arg.split(/\s+/); const arr = { 'قاعدة': p.rules, 'عبارة': p.phrases, 'كلامي': p.samples }[kind]; const i = parseInt(n) - 1; if (!arr || isNaN(i) || !arr[i]) return reply('اكتب: .امسح قاعدة 2 (أو عبارة أو كلامي)'); arr.splice(i, 1); personaSave(p); return reply('اتمسحت'); }
+    case 'p_reset': personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: p.pwhash }); return reply('رجعت الشخصية للأصل');
+    case 'p_pw': if (!arg || arg.length < 6) return reply('اكتب باسورد 6 حروف على الأقل بعد الأمر'); p.pwhash = createHash('sha256').update(arg).digest('hex'); personaSave(p); return reply('اتحفظ الباسورد. صفحة التحكم على ' + (SELF_URL || '') + '/admin واسم المستخدم admin');
+  }
+}
+const BUILTIN_STK = [['1f602', 'ضحك'], ['1f923', 'ضحك'], ['2764', 'حب'], ['1f60d', 'حب'], ['1f44d', 'موافقة'], ['1f44c', 'موافقة'], ['1f914', 'تفكير'], ['1f622', 'حزن'], ['1f620', 'زعل'], ['1f624', 'زعل'], ['1f62e', 'دهشة'], ['1f917', 'حضن'], ['1f634', 'نوم'], ['1f525', 'نار'], ['1f44f', 'تصفيق'], ['1f64f', 'دعاء']];
+async function ensureBuiltin() {
+  fs.mkdirSync(STK_DIR, { recursive: true });
+  for (const [code, tag] of BUILTIN_STK) {
+    const id = 'b_' + code; const l = stk(); if (l.some(x => x.id === id) && fs.existsSync(path.join(STK_DIR, id + '.webp'))) continue;
+    try {
+      const r = await fetch('https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/' + code + '.png', { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(r.status);
+      const w = await toSticker(Buffer.from(await r.arrayBuffer())); fs.writeFileSync(path.join(STK_DIR, id + '.webp'), w);
+      const l2 = stk().filter(x => x.id !== id); l2.push({ id, sender: 'builtin', tag, at: new Date().toISOString() }); saveStk(l2);
+    } catch (e) { console.error('builtin sticker', code, e.message); }
+  }
+  console.log('BUILTIN STICKERS', stk().filter(x => x.sender === 'builtin').length); scheduleBackup();
+}
+// admin page
+function adminPage(p, msg) {
+  const e = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body dir=rtl style="font-family:sans-serif;max-width:640px;margin:20px auto;padding:0 12px"><h3>شخصية البوت</h3>' + (msg ? '<p style="color:green">' + e(msg) + '</p>' : '') + '<form method=post><p>النبرة<br><input name=tone style="width:100%" value="' + e(p.tone) + '"></p><p>قواعد (سطر لكل قاعدة)<br><textarea name=rules rows=5 style="width:100%">' + e((p.rules || []).join('\n')) + '</textarea></p><p>عبارات بيحب تتقال (سطر لكل عبارة)<br><textarea name=phrases rows=4 style="width:100%">' + e((p.phrases || []).join('\n')) + '</textarea></p><p>أمثلة من كلامك (سطر لكل جملة)<br><textarea name=samples rows=4 style="width:100%">' + e((p.samples || []).join('\n')) + '</textarea></p><button style="padding:8px 20px">حفظ</button></form></body>';
+}
+function adminHandler(q, r) {
+  const p = personaLoad();
+  const auth = (q.headers.authorization || '').split(' ')[1]; const pw = auth ? Buffer.from(auth, 'base64').toString().split(':').slice(1).join(':') : '';
+  if (!p.pwhash || createHash('sha256').update(pw).digest('hex') !== p.pwhash) { r.writeHead(401, { 'www-authenticate': 'Basic realm="bot"', 'content-type': 'text/plain; charset=utf-8' }); return r.end(p.pwhash ? 'unauthorized' : 'set a password first from the owner chat with the password command'); }
+  if (q.method === 'POST') {
+    let b = ''; q.on('data', c => { b += c; if (b.length > 50000) q.destroy(); }); q.on('end', () => {
+      const f = new URLSearchParams(b); const ls = (k) => (f.get(k) || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).slice(0, 40);
+      const n = { ...p, tone: (f.get('tone') || '').slice(0, 300), rules: ls('rules'), phrases: ls('phrases'), samples: ls('samples') }; personaSave(n);
+      r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(adminPage(n, 'اتحفظ'));
+    }); return;
+  }
+  r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(adminPage(p));
+}
+
 async function handle(sock, m) {
   const jid = m.key.remoteJid;
   const isGroup = jid.endsWith('@g.us');
@@ -218,7 +476,7 @@ async function handle(sock, m) {
   if (!msg) return;
   const inner = msg.ephemeralMessage?.message || msg;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
-  console.log('TYPE', kind, isGroup ? 'group' : 'dm');
+  console.log('TYPE', kind, isGroup ? 'group' : 'dm', 'owner=' + isOwner(m), 'jid=' + (jid.endsWith('@lid') ? 'lid' : jid.endsWith('@g.us') ? 'grp' : 'pn'));
   const ACK = ['وصلني', 'حلو ده', 'خدته', 'اتحفظ', 'تمام وصل', 'جامد، حفظته', 'شوفته', 'ده هتلاقيه معايا', 'وصل يا معلم'];
   const ackReact = ['👍', '🔥', '😂', '❤️', '👌'];
   if (inner.stickerMessage || (inner.imageMessage && !/^[.!\/]/.test((inner.imageMessage.caption || '').trim()))) {
@@ -228,16 +486,18 @@ async function handle(sock, m) {
     try {
       if (isStk) { await keepSticker(sock, m, inner); saved = true; }
       else {
-        const buf = await downloadMediaMessage(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+        const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
         const dir = path.join(STK_DIR, 'img'); fs.mkdirSync(dir, { recursive: true });
         const f = fs.readdirSync(dir).sort(); while (f.length >= 40) fs.rmSync(path.join(dir, f.shift()));
         fs.writeFileSync(path.join(dir, Date.now() + '.jpg'), buf); scheduleBackup(); saved = true; console.log('IMAGE SAVED', buf.length);
       }
     } catch (e) { console.error('media err', kind, e.message); }
+    if (gstate.get(jid)?.type === 'dare' && !isGroup) { const e = await gameEnd(sock, jid, m, true, pickNR('dareDone', LINES.dareDone)); return gsay(sock, jid, m, e); }
     if (!(inner.imageMessage?.caption || '').trim() || isStk) {
       if (!isGroup) {
         await sleep(600 + Math.random() * 1200);
         if (!saved) return sock.sendMessage(jid, { text: 'وصلتني بس معرفتش أفتحها، ابعتها تاني' }, { quoted: m });
+        if (isStk && Math.random() < 0.3) { const x = pick(stk()); if (x) return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); }
         if (Math.random() < 0.4) return sock.sendMessage(jid, { react: { text: pick(ackReact), key: m.key } }).catch(() => {});
         const t = pick(ACK); console.log('REPLY', JSON.stringify(t)); return sock.sendMessage(jid, { text: t }, { quoted: m });
       }
@@ -256,6 +516,10 @@ async function handle(sock, m) {
   const hasPrefix = /^[.!\/]/.test(body);
   console.log('MSG', isGroup ? 'group' : 'dm', JSON.stringify(body.slice(0, 80)));
   if (isGroup && !hasPrefix && !mentioned) return;
+  if (!isGroup) autoSeen.set(jid, Date.now());
+  { const mv = hasPrefix ? body.slice(1).trim() : body; const known = hasPrefix && ALIAS[mv.split(/\s+/)[0].toLowerCase()];
+    if (gstate.get(jid) && !known && mv) { if (await gameMove(sock, jid, m, mv)) return; } }
+  if (!isGroup && !hasPrefix && !gstate.get(jid) && /ه{3,}|😂|🤣/.test(body) && Date.now() - (autoLast.get(jid) || 0) > 40 * 60 * 1000 && Math.random() < 0.15) { await sleep(1500); return autoPlay(sock, jid); }
   let cmd = null, arg = '';
   if (hasPrefix) {
     const parts = body.slice(1).trim().split(/\s+/);
@@ -268,6 +532,10 @@ async function handle(sock, m) {
   if (!hasPrefix && body.length < 40 && MOODS.some(([re]) => re.test(body)) && Math.random() < 0.35) { const x = stickerFor(body); if (x) { await sleep(900 + Math.random() * 1200); return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); } }
   if (casual && Math.random() < 0.6) { await sleep(800 + Math.random() * 1500); return react(reactionFor(body)); }
   if (Math.random() < 0.3) react(reactionFor(body));
+  const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
+  lastText.set(jid, body);
+  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey);
+  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey); }
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   switch (cmd) {
     case 'stklist': {
@@ -295,19 +563,14 @@ async function handle(sock, m) {
     case 'help': return reply(HELP);
     case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
-    case 'riddle': {
-      const r = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
-      games.set(jid + ':riddle', r[1]); return reply('🧩 ' + r[0] + '\nاكتب .حل لما تستسلم 😄');
-    }
-    case 'answer': { const a = games.get(jid + ':riddle'); return reply(a ? 'الإجابة: ' + a : 'مفيش لغز شغال، اكتب .لغز'); }
-    case 'game': games.set(jid + ':num', 1 + Math.floor(Math.random() * 100)); return reply('🎮 فكرت في رقم من 1 لـ 100. خمّن بـ .خمن <رقم>');
-    case 'guess': {
-      const t = games.get(jid + ':num'); if (!t) return reply('ابدأ لعبة الأول بـ .لعبة');
-      const g = parseInt(arg.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-      if (isNaN(g)) return reply('اكتب رقم، مثلاً: .خمن 50');
-      if (g === t) { games.delete(jid + ':num'); return reply('🎉 برافو! الرقم كان ' + t); }
-      return reply(g < t ? 'أكبر من كده ⬆️' : 'أصغر من كده ⬇️');
-    }
+    case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
+    case 'riddle': case 'trivia': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
+    case 'game': return startGame(sock, jid, m, 'num');
+    case 'answer': { const g = gstate.get(jid); if (!g) return reply('مفيش لعبة شغالة، اكتب .العاب'); return gameMove(sock, jid, m, 'سيبك'); }
+    case 'guess': { if (!gstate.get(jid)) return reply('ابدأ لعبة الأول بـ .لعبة'); return gameMove(sock, jid, m, arg); }
+    case 'stop': { if (!gstate.get(jid)) return reply('مفيش لعبة شغالة أصلاً'); return gameMove(sock, jid, m, 'سيبك'); }
+    case 'score': { const c = scoresAll()[jid]; if (!c) return reply('لسه محدش كسب ولا خسر، ابدأ لعبة بـ .العاب'); const l = Object.values(c).sort((x, y) => y.w - x.w); return reply('النتيجة:\n' + l.map((p, i) => (i + 1) + '. ' + p.name + ' : كسب ' + p.w + ' وخسر ' + p.l).join('\n')); }
+    case 'games': return reply('العابي: .لعبة (خمن الرقم) .لغز .مسابقة .فك (رتب الحروف) .خيرني .تحدي .عشرين (انا مفكر في حاجة) .نتيجة .وقف');
     case 'img': {
       if (!arg) return reply('اكتب وصف الصورة، مثلاً: .صورة قطة في الفضاء');
       await reply(pick(['ثواني وهجيبهالك','بجهزها دلوقتي','استنى شوية وهتوصلك']));
@@ -319,7 +582,7 @@ async function handle(sock, m) {
     case 'sticker': {
       const q = ctx?.quotedMessage; const src = inner.imageMessage ? m : (q?.imageMessage ? { key: m.key, message: q } : null);
       if (!src) return reply('ابعت صورة بالأمر .ستيكر في الوصف، أو رد على صورة بالأمر.');
-      const buf = await downloadMediaMessage(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+      const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
       return sock.sendMessage(jid, { sticker: await toSticker(buf) }, { quoted: m });
     }
     case 'song': {
@@ -338,8 +601,120 @@ async function handle(sock, m) {
   }
 }
 
+
+async function selftest() {
+  const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
+  const sent = []; const pres = [];
+  const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async (j, p) => { pres.push({ p: j === undefined ? '' : p, at: Date.now() }); },
+    sendMessage: async (j, c) => { sent.push({ ...c, at: Date.now() }); return {}; } };
+  const jid = 'selftest@s.whatsapp.net'; let n = 0;
+  const mk = (message, extra = {}) => ({ key: { remoteJid: jid, id: 'ST' + (++n), fromMe: false, ...extra }, message });
+  const txt = (t, extra) => mk({ conversation: t }, extra);
+  const owner = { remoteJidAlt: OWNER + '@s.whatsapp.net' };
+  const settle = async (max = 40000) => { const t0 = Date.now(); let last = 0, cnt = 0; while (Date.now() - t0 < max) { await sleep(700); const real = sent.filter(c => !c.react).length; if (real !== cnt) { cnt = real; last = Date.now(); } if (cnt && Date.now() - last > 3000) break; } };
+  const show = (arr) => arr.map(c => c.text ? 'TEXT: ' + c.text : c.react ? 'REACT: ' + c.react.text : c.sticker ? 'STICKER(' + c.sticker.length + 'B)' : c.image ? 'IMAGE(' + c.image.length + 'B)' : '?').join(' | ') || '(no output)';
+  const texts = []; const all = []; const emojiRe = /\p{Extended_Pictographic}/u;
+  const say = async (t, extra) => { sent.length = 0; pres.length = 0; const t0 = Date.now(); await handle(sock, txt(t, extra)); await settle(); const r = sent.slice(); const ft = r.find(c => c.text); return { r, ms: ft ? ft.at - t0 : null, typed: pres.some(x => x.p === 'composing') }; };
+  const rec = async (label, t, extra) => { const x = await say(t, extra); out(label + ' > ' + t + '\n   ' + show(x.r) + (x.ms ? '   [' + (x.ms / 1000).toFixed(1) + 's, typing=' + x.typed + ']' : '')); x.r.forEach(c => { all.push(c); if (c.text) texts.push(c.text); }); return x; };
+  const stkBefore = JSON.stringify(stk()); const imgDir = path.join(STK_DIR, 'img'); let imgBefore = []; try { imgBefore = fs.readdirSync(imgDir); } catch {}
+  const personaBefore = JSON.stringify(personaLoad()); const scoresBefore = fs.existsSync(SCORE_FILE) ? fs.readFileSync(SCORE_FILE, 'utf8') : null;
+  history.delete(jid); recent.delete(jid); mood.delete(jid); gstate.delete(jid);
+  fs.mkdirSync(STK_DIR, { recursive: true });
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fx-')); const png = path.join(d, 'a.png'), webp = path.join(d, 'a.webp');
+  await run(FFMPEG, ['-y', '-f', 'lavfi', '-i', 'color=c=0x' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0') + ':s=64x64', '-frames:v', '1', png]);
+  await run(FFMPEG, ['-y', '-i', png, '-c:v', 'libwebp', webp]);
+  const fixW = fs.readFileSync(webp), fixP = fs.readFileSync(png);
+  dl = async (m) => (m.message.stickerMessage ? fixW : fixP);
+  await ensureBuiltin();
+  out('== BUILD == name=' + BOT_NAME + ' | models: ' + GEM_MODELS.join(', ') + ' then groq gpt-oss-120b');
+  out('gemini key present: ' + !!(process.env.GEMINI_KEY || fs.existsSync('gemini_key')));
+  out('== MEMORY + FIT (multi-turn) ==');
+  await rec('1', 'صباح الخير');
+  await rec('2', 'اسمي مكرم وانا بشجع الاهلي');
+  await rec('3', 'تعبان اوي النهاردة ومديري مش بيقدر اللي بعمله');
+  await rec('4', 'هههه انت دايما كده بتهون عليا');
+  await rec('5', 'تفتكر الاهلي هياخد الدوري السنة دي');
+  await rec('6', 'انت غبي');
+  const r7 = await rec('7', 'قولي بقى انا اسمي ايه وبشجع مين؟');
+  out('MEMORY CHECK name+team recalled: ' + r7.r.some(c => c.text && /مكرم/.test(c.text) && /اهل|أهل/.test(c.text)));
+  await rec('8', 'شكرا يا معلم');
+  out('== REPETITION ==');
+  const open = texts.map(t => toks(t).slice(0, 2).join(' '));
+  let dup = 0; for (let i = 0; i < texts.length; i++) for (let k = i + 1; k < texts.length; k++) if (tooClose(texts[k], [texts[i]])) dup++;
+  out('replies=' + texts.length + ' unique openers=' + new Set(open).size + ' close-pairs=' + dup + ' word-counts=' + JSON.stringify(texts.map(t => toks(t).length)));
+  out('== PACING ==');
+  out('first-text latency (s) per reply: see [..s] above; typing indicator sent before reply on every one: ok if typing=true');
+  sent.length = 0; pres.length = 0; const tb = Date.now(); await handle(sock, txt('طب والمذاكرة')); await sleep(300); await handle(sock, txt('انا مش عارف ابدا منين')); await sleep(300); await handle(sock, txt('وبعدين')); await settle();
+  out('3 messages sent together -> replies: ' + sent.filter(c => c.text).length + ' (want 1) | ' + show(sent) + ' [' + ((sent.find(c => c.text)?.at - tb) / 1000).toFixed(1) + 's]');
+  out('== ANNOYANCE (flood) ==');
+  mood.delete(jid); history.delete(jid);
+  const levels = [];
+  sent.length = 0;
+  for (let b = 0; b < 3; b++) { for (let i = 0; i < 6; i++) { await handle(sock, txt('رد عليا ' + (b * 6 + i))); await sleep(500); } await settle(25000); levels.push({ burst: b + 1, heat: +heatOf(jid, 0).heat.toFixed(1), level: levelOf(heatOf(jid, 0)), outputs: show(sent.splice(0)) }); }
+  levels.forEach(x => out('burst ' + x.burst + ' heat=' + x.heat + ' level=' + x.level + ' -> ' + x.outputs));
+  mood.get(jid).at -= 240000;
+  const rcv = await rec('after quiet', 'ازيك');
+  out('recovery: heat now ' + heatOf(jid, 0).heat.toFixed(1));
+  mood.delete(jid);
+  out('== STICKERS ==');
+  const bs = stk().filter(x => x.sender === 'builtin'); out('built-in tagged stickers: ' + bs.length + ' tags=' + [...new Set(bs.map(x => x.tag))].join(','));
+  out('stickers sent inside conversation so far: ' + all.filter(c => c.sticker).length + ' of ' + all.length + ' outputs');
+  const stkN0 = stk().length;
+  sent.length = 0; await handle(sock, mk({ stickerMessage: { mimetype: 'image/webp' } })); await settle(15000);
+  out('receive sticker -> ' + show(sent) + ' | saved ' + stkN0 + ' -> ' + stk().length + ' tag=' + stk().slice(-1)[0]?.tag);
+  sent.length = 0; await handle(sock, mk({ imageMessage: { mimetype: 'image/png' } })); await settle(15000);
+  let imgN = 0; try { imgN = fs.readdirSync(imgDir).length; } catch {}
+  out('receive image -> ' + show(sent) + ' | images ' + imgBefore.length + ' -> ' + imgN);
+  await rec('S', '.استيكراتي');
+  sent.length = 0; await handle(sock, txt('.استيكر ضحك')); await sleep(3500); out('.استيكر ضحك -> ' + show(sent));
+  sent.length = 0; await handle(sock, txt('.رابط https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/PNG_transparency_demonstration_1.png/280px-PNG_transparency_demonstration_1.png')); await sleep(5000); out('.رابط -> ' + show(sent));
+  sent.length = 0; await handle(sock, txt('.صورة قطة بتلعب في الفضاء')); for (let i = 0; i < 30 && !sent.some(c => c.image); i++) await sleep(3000); out('.صورة generated -> ' + show(sent));
+  let tally = { sticker: 0, react: 0, text: 0 };
+  for (let i = 0; i < 8; i++) { mood.delete(jid); sent.length = 0; await handle(sock, txt(pick(['هههههه', 'تمام ماشي', 'شكرا ليك']))); await sleep(2500); const c = sent[0]; if (c) tally[c.sticker ? 'sticker' : c.react ? 'react' : 'text']++; await settle(14000); }
+  out('mood messages x8 first output -> ' + JSON.stringify(tally));
+  out('== GAMES ==');
+  mood.delete(jid);
+  await rec('G', '.لعبة'); const g = gstate.get(jid); out('number game state live: ' + !!g + (g ? ' target set' : ''));
+  if (g) { const n0 = g.n; await rec('G', String(n0 < 50 ? n0 + 20 : n0 - 20)); await rec('G', String(n0 < 50 ? n0 + 3 : n0 - 3)); await rec('G', String(n0)); }
+  await rec('G', '.مسابقة'); const tg = gstate.get(jid); if (tg) { await rec('G', 'اجابة غلط'); await rec('G', tg.a[0]); }
+  await rec('G', '.فك'); const sg = gstate.get(jid); if (sg) await rec('G', sg.a[0]);
+  await rec('G', '.عشرين'); await rec('G', 'هل هو حاجة بنستخدمها كل يوم؟'); await rec('G', 'هل بيتاكل؟');
+  const tq = gstate.get(jid); if (tq) await rec('G', tq.s); gstate.delete(jid);
+  await rec('G', '.خيرني'); await rec('G', 'الاولانية');
+  await rec('G', '.تحدي'); await rec('G', 'عملتها');
+  await rec('G', '.لعبة'); await rec('G', 'سيبك');
+  await rec('G', '.نتيجة');
+  gstate.delete(jid); out('score line used in prompts: ' + scoreLine(jid));
+  const ap = sent.length = 0; await autoPlay(sock, jid); await sleep(500); out('auto-start (idle) -> ' + show(sent) + ' | state=' + gstate.get(jid)?.type); gstate.delete(jid);
+  out('== CONTROL (persona) ==');
+  await rec('C', '.نبرة بتنادي كل حد يا حبيبي وكلامك هادي جداً', owner);
+  await rec('C', '.قاعدة متقولش كلمة معلم خالص', owner);
+  await rec('C', '.عبارة ربنا يسهلها', owner);
+  await rec('C', '.شخصية', owner);
+  await rec('C-denied (non-owner)', '.نبرة صراخ');
+  out('prompt now contains tone/rule/phrase: ' + JSON.stringify(['يا حبيبي', 'معلم', 'ربنا يسهلها'].map(w => buildSys(jid, 0).includes(w))));
+  mood.delete(jid); await rec('C-effect', 'ازيك عامل ايه');
+  await rec('C', '.باسورد test-pass-123', owner);
+  if (process.env.PORT) {
+    const base = 'http://127.0.0.1:' + process.env.PORT; const auth = 'Basic ' + Buffer.from('admin:test-pass-123').toString('base64');
+    const g1 = await fetch(base + '/admin'); const g2 = await fetch(base + '/admin', { headers: { authorization: auth } });
+    out('admin page: no-auth status=' + g1.status + ' | with password status=' + g2.status);
+    const pr = await fetch(base + '/admin', { method: 'POST', headers: { authorization: auth, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ tone: 'نبرة من الصفحة', rules: 'قاعدة من الصفحة', phrases: 'عبارة من الصفحة', samples: '' }) });
+    out('admin page save status=' + pr.status + ' | persisted tone=' + personaLoad().tone + ' | in prompt=' + buildSys(jid, 0).includes('قاعدة من الصفحة'));
+  } else out('admin page: skipped (no PORT locally)');
+  out('== EMOJI ==');
+  out('reply texts containing emoji: ' + texts.filter(t => emojiRe.test(t)).length + ' of ' + texts.length);
+  out('reaction by type: ' + JSON.stringify({ funny: reactionFor('هههههه'), thanks: reactionFor('شكرا'), sad: reactionFor('تعبان'), q: reactionFor('ايه ده؟') }));
+  // cleanup
+  fs.writeFileSync(path.join(STK_DIR, 'index.json'), stkBefore); const keep = JSON.parse(stkBefore);
+  try { for (const f of fs.readdirSync(STK_DIR)) if (f.endsWith('.webp') && !keep.some(x => x.id + '.webp' === f)) fs.rmSync(path.join(STK_DIR, f)); for (const f of fs.readdirSync(imgDir)) if (!imgBefore.includes(f)) fs.rmSync(path.join(imgDir, f)); } catch {}
+  fs.writeFileSync(PERSONA_FILE, personaBefore); if (scoresBefore === null) fs.rmSync(SCORE_FILE, { force: true }); else fs.writeFileSync(SCORE_FILE, scoresBefore);
+  history.delete(jid); recent.delete(jid); mood.delete(jid); gstate.delete(jid); fs.rmSync(d, { recursive: true, force: true });
+  out('CLEANUP done (test data removed)');
+}
 async function start() {
   await restoreState();
+  ensureBuiltin().catch(e => console.error('builtin err', e.message));
   const { state, saveCreds } = await useMultiFileAuthState('auth');
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({ version, auth: state, logger: log, printQRInTerminal: false, browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false });
@@ -362,6 +737,8 @@ async function start() {
       else console.log('logged out; delete auth/ and re-pair');
     }
   });
+  if (!globalThis.autoTimer) globalThis.autoTimer = setInterval(() => { for (const [jid, ts] of autoSeen) { const idle = Date.now() - ts; if (idle > 25 * 60 * 1000 && idle < 3 * 3600 * 1000 && Date.now() - (autoLast.get(jid) || 0) > 6 * 3600 * 1000 && !gstate.get(jid) && Math.random() < 0.25) autoPlay(globalThis.curSock, jid).catch(() => {}); } }, 10 * 60 * 1000);
+  globalThis.curSock = sock;
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
@@ -370,4 +747,4 @@ async function start() {
     }
   });
 }
-if (process.env.TEST_AI) { for (const q of (process.env.TEST_Q ? process.env.TEST_Q.split("|") : ["ازيك يا باشا","قولي نصيحة للمذاكرة","انت مين؟"])) console.log("TEST", await ai(q, "t")); process.exit(0); } else start();
+if (process.env.SELFTEST) { await selftest(); process.exit(0); } else if (process.env.TEST_AI) { for (const q of (process.env.TEST_Q ? process.env.TEST_Q.split("|") : ["ازيك يا باشا","قولي نصيحة للمذاكرة","انت مين؟"])) console.log("TEST", await ai(q, "t")); process.exit(0); } else start();

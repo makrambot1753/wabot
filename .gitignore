@@ -2,3 +2,4 @@ node_modules
 auth
 stickers
 groq_key
+gemini_key
