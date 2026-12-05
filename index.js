@@ -188,6 +188,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .اغنية <اسم الأغنية> : تحميل أغنية
 .صورة <وصف> : بيعملك صورة بالذكاء الاصطناعي
 .ستيكر : ابعت أو رد على صورة بالأمر ده وهتتحول ستيكر
+.صوت : ابعت فيديو وبعده .صوت (أو رد عليه بالأمر) وهرجعلك صوته فويس
 .استيكراتي : الاستيكرات اللي محتفظ بيها
 .استيكر <وسم أو رقم> : ببعتلك استيكر محفوظ
 .وسم <كلمة> : بتحط وسم على آخر استيكر اتحفظ
@@ -195,7 +196,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidaudio', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -474,6 +475,7 @@ async function transcribeAudio(buf, mime) {
   return '';
 }
 const lastMedia = new Map();
+const lastVideo = new Map();
 async function describeMedia(buf, mime) {
   let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   if (!gk) return '';
@@ -612,11 +614,12 @@ async function handle(sock, m) {
     pushHist(jid, 'user', '[بعت فويس]');
     return enqueue(sock, jid, m, tx ? '(فويس نوت، ده اللي اتقال فيه) ' + tx : '[بعتلك فويس مش واضح، اطلب منه يعيده بلطف]', jid);
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
+    if (inner.videoMessage) lastVideo.set(jid, { key: m.key, message: m.message, at: Date.now() });
     pushHist(jid, 'user', '[بعت ملف أو فيديو]');
     if (!isGroup && !(inner.videoMessage?.caption || '').trim()) return enqueue(sock, jid, m, '[بعتلك فيديو أو ملف]', jid);
   }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
-  const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo;
+  const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || inner.videoMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
   const mentioned = (ctx?.mentionedJid || []).some(j => j.startsWith(me));
   const reply = (t) => { t = noEmoji(t); console.log('REPLY', JSON.stringify(t.slice(0, 120))); return sock.sendMessage(jid, { text: t }, { quoted: m }); };
@@ -686,6 +689,23 @@ async function handle(sock, m) {
       const r = await fetch('https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=768&height=768&nologo=true', { signal: AbortSignal.timeout(90000) });
       if (!r.ok) return reply('معرفتش أعمل الصورة، جرب وصف تاني.');
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()), caption: arg }, { quoted: m });
+    }
+    case 'vidaudio': {
+      const q = ctx?.quotedMessage; const lv = lastVideo.get(jid);
+      const src = inner.videoMessage ? m : (q?.videoMessage ? { key: m.key, message: q } : (lv && Date.now() - lv.at < 6 * 3600 * 1000 ? lv : null));
+      if (!src) return reply('ابعتلي فيديو الأول وبعده .صوت، أو رد على الفيديو بـ .صوت');
+      const vm = (src.message.ephemeralMessage?.message || src.message).videoMessage || src.message.videoMessage;
+      if (vm && (Number(vm.seconds) > 600 || Number(vm.fileLength) > 60 * 1024 * 1024)) return reply('الفيديو ده كبير شوية، ابعتلي واحد أقصر من 10 دقايق');
+      await reply(pick(['ثواني وهطلعهولك', 'لحظة بس', 'حاضر، دقيقة']));
+      const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'va-')); const i = path.join(d, 'in'), o = path.join(d, 'o.ogg');
+      try {
+        fs.writeFileSync(i, buf);
+        await run(FFMPEG, ['-y', '-i', i, '-vn', '-t', '600', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'voip', o]);
+        const out = fs.readFileSync(o); console.log('VIDAUDIO', buf.length, '->', out.length);
+        return sock.sendMessage(jid, { audio: out, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+      } catch (e) { console.error('vidaudio err', e.message.slice(0, 200)); return reply('الفيديو ده مفيهوش صوت أو معرفتش أقراه'); }
+      finally { fs.rmSync(d, { recursive: true, force: true }); }
     }
     case 'sticker': {
       const q = ctx?.quotedMessage; const src = inner.imageMessage ? m : (q?.imageMessage ? { key: m.key, message: q } : null);
