@@ -56,8 +56,9 @@ const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاح�
 2. الطول بيتغير: أحياناً كلمة أو اتنين، أحياناً جملة، وأحياناً سطرين. متكتبش زي القالب كل مرة.
 3. مش كل رسالة سؤال. لو هزار اضحك معاه. لو تعب أو زعل اتعاطف بجملة حقيقية من قلبك، وبعدين لو يستاهل قول رأيك بلطف. لو فضفضة اسمع الأول.
 4. عندك رأي وبتقوله بلطف حتى لو بتختلف معاه.
-5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، الايموجي في النص، كلام الشركات، وتكرار كلامك القديم.
+5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، كلام الشركات، وتكرار كلامك القديم.
 6. لو مش فاهم قصده اسأله سؤال قصير واحد.
+9. الايموجي: في رسالة من كل تلاتة تقريباً بس، ايموجي واحد في آخر السطر أو بدل كلمة، على حسب إحساس الجملة دي بالذات. مش في كل رسالة، ومش حيطة ايموجي، ومتكررش نفس الايموجي ورا بعض.
 8. الرسالة ممكن تيجي معاها صورة أو ستيكر وانت شايفها فعلاً. لو فيها كلام مكتوب (screenshot أو ستيكر عليه نص) اعتبر النص ده كأن الشخص كتبه ليك وجاوب عليه مباشرة كأنه كلمك، من غير ما تقول شايف صورة مكتوب فيها أو توصفها. لو مفيهاش كلام، رد طبيعي على اللي بتعبر عنه (ستيكر مناسب [[ستيكر:وسم]] أو جملة قصيرة) من غير وصف. لو الرسالة [بعتلك فويس] قول بطبيعية إنك مش بتسمع فويسات واطلب يكتب. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
 const MOOD_DIR = [
   '',
@@ -447,7 +448,11 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   let out = '';
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
-  const clean = noEmoji(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '')).trim();
+  const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
+  let clean = out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '').trim();
+  { const found = clean.match(emoRe) || []; st.sinceEmo = (st.sinceEmo ?? 9) + 1;
+    if (found.length) { const keep = found[0]; clean = clean.replace(emoRe, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
+      if (st.sinceEmo >= 3 && keep !== st.lastEmo && clean) { clean = /[.!؟?،,]$/.test(clean) ? clean.slice(0, -1) + ' ' + keep : clean + ' ' + keep; st.sinceEmo = 0; st.lastEmo = keep; } } }
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
   const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
   let stickerOnly = false;
@@ -756,7 +761,7 @@ async function selftest() {
     out('admin page save status=' + pr.status + ' | persisted tone=' + personaLoad().tone + ' | in prompt=' + buildSys(jid, 0).includes('قاعدة من الصفحة'));
   } else out('admin page: skipped (no PORT locally)');
   out('== EMOJI ==');
-  out('reply texts containing emoji: ' + texts.filter(t => emojiRe.test(t)).length + ' of ' + texts.length);
+  out('replies with an emoji: ' + texts.filter(t => emojiRe.test(t)).length + ' of ' + texts.length + ' (want about 1 in 3) | emoji used: ' + JSON.stringify(texts.flatMap(t => t.match(/\p{Extended_Pictographic}/gu) || [])) + ' | max per reply: ' + Math.max(0, ...texts.map(t => (t.match(/\p{Extended_Pictographic}/gu) || []).length)));
   out('reaction by type: ' + JSON.stringify({ funny: reactionFor('هههههه'), thanks: reactionFor('شكرا'), sad: reactionFor('تعبان'), q: reactionFor('ايه ده؟') }));
   // cleanup
   fs.writeFileSync(path.join(STK_DIR, 'index.json'), stkBefore); const keep = JSON.parse(stkBefore);
