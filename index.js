@@ -38,7 +38,7 @@ function scheduleBackup() {
   }, 30000);
 }
 if (process.env.PORT) {
-  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun) { globalThis.stRun = true; globalThis.stOut = ''; selftest().catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
+  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; selftest().catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
 }
 
@@ -58,7 +58,7 @@ const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاح�
 4. عندك رأي وبتقوله بلطف حتى لو بتختلف معاه.
 5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، الايموجي في النص، كلام الشركات، وتكرار كلامك القديم.
 6. لو مش فاهم قصده اسأله سؤال قصير واحد.
-8. لو الرسالة [بعتلك ستيكر] رد زي ما أي حد بيرد على ستيكر: ستيكر مناسب بس ([[ستيكر:وسم]] لوحده) أو جملة قصيرة طبيعية مناسبة للموقف. لو [بعتلك صورة] انت مش شايف محتواها، اسأل بطبيعية ايه ده أو علّق بشكل عام. لو [بعتلك فويس] قول بطبيعية إنك مش بتسمع فويسات واطلب يكتب. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
+8. الرسالة ممكن تيجي معاها صورة أو ستيكر وانت شايفها فعلاً. لو فيها كلام مكتوب (screenshot أو ستيكر عليه نص) اعتبر النص ده كأن الشخص كتبه ليك وجاوب عليه مباشرة كأنه كلمك، من غير ما تقول شايف صورة مكتوب فيها أو توصفها. لو مفيهاش كلام، رد طبيعي على اللي بتعبر عنه (ستيكر مناسب [[ستيكر:وسم]] أو جملة قصيرة) من غير وصف. لو الرسالة [بعتلك فويس] قول بطبيعية إنك مش بتسمع فويسات واطلب يكتب. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
 const MOOD_DIR = [
   '',
   'الشخص بعت رسايل كتير ورا بعض وبدأت تتضايق شوية. ردك دلوقتي أقصر وأنشف وأقل حنية من العادة، من غير ما تكون وحش.',
@@ -114,7 +114,7 @@ function tooClose(t, list) {
 }
 const GEM_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
 let lastModelUsed = '';
-async function aiOnce(prompt, key, level = 0) {
+async function aiOnce(prompt, key, level = 0, media = null) {
   const rec = key ? (recent.get(key) || []) : [];
   const sleepMs = sleep;
   const fetchJ = async (url, body, headers) => {
@@ -132,6 +132,7 @@ async function aiOnce(prompt, key, level = 0) {
     if (gemKey) {
       const contents = []; for (const x of msgs) { const role = x.role === 'assistant' ? 'model' : 'user'; if (contents.length && contents[contents.length - 1].role === role) contents[contents.length - 1].parts[0].text += '\n' + x.content; else contents.push({ role, parts: [{ text: x.content }] }); }
       if (contents[0]?.role !== 'user') contents.unshift({ role: 'user', parts: [{ text: '.' }] });
+      if (media) contents[contents.length - 1].parts.push({ inlineData: { mimeType: media.mime, data: media.buf.toString('base64') } });
       for (const model of GEM_MODELS) {
         try {
           const j = await fetchJ('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 1.1, topP: 0.95, maxOutputTokens: 700 } }, { 'x-goog-api-key': gemKey });
@@ -139,7 +140,7 @@ async function aiOnce(prompt, key, level = 0) {
         } catch (e) { console.error('ai fail', model, e.message); }
       }
     }
-    const om = [{ role: 'system', content: sys }, ...msgs];
+    const om = [{ role: 'system', content: sys }, ...msgs]; if (media) om[om.length - 1] = { ...om[om.length - 1], content: om[om.length - 1].content + ' (مرفق مش قادر أشوفه دلوقتي)' };
     for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
       if (!groqKey) break;
       for (const pen of [true, false]) {
@@ -166,8 +167,8 @@ async function aiOnce(prompt, key, level = 0) {
   return null;
 }
 // serialized to keep within free quotas
-function ai(prompt, key, level = 0) {
-  const p = aiChain.then(() => aiOnce(prompt, key, level));
+function ai(prompt, key, level = 0, media = null) {
+  const p = aiChain.then(() => aiOnce(prompt, key, level, media));
   aiChain = p.catch(() => {});
   return p.then(t => t || pick(['معلش، الدنيا زحمة عندي دلوقتي، جرب كمان شوية', 'مش قادر أرد دلوقتي، ابعتها تاني بعد دقيقة', 'السيرفر مشغول شوية، حاول تاني كمان لحظات']));
 }
@@ -217,6 +218,7 @@ const stk = () => { try { return JSON.parse(fs.readFileSync(STK_IDX, 'utf8')); }
 const saveStk = (l) => fs.writeFileSync(STK_IDX, JSON.stringify(l, null, 1));
 async function keepSticker(sock, m, inner) {
   const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+  m._buf = buf;
   const hash = (await import('crypto')).createHash('sha1').update(buf).digest('hex').slice(0, 16);
   const l = stk();
   if (l.some(x => x.id === hash)) return;
@@ -433,7 +435,7 @@ async function typeAndSend(sock, jid, m, getText, quoted = true) {
   await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   return text;
 }
-async function converse(sock, jid, m, text, mkey) {
+async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
   if (level >= 1) st.wasHot = true;
   else if (st.wasHot && st.heat < 1.5) { st.wasHot = false; level = 4; }
@@ -443,7 +445,7 @@ async function converse(sock, jid, m, text, mkey) {
   }
   st.sinceReply = 0;
   let out = '';
-  await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level); return out; });
+  await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const clean = noEmoji(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '')).trim();
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
@@ -456,12 +458,12 @@ async function converse(sock, jid, m, text, mkey) {
   if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
   if (tag) { const x = stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
-function enqueue(sock, jid, m, text, mkey) {
+function enqueue(sock, jid, m, text, mkey, media = null) {
   heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
-  p.msgs.push(text); p.m = m; clearTimeout(p.timer);
+  p.msgs.push(text); p.m = m; if (media) p.media = media; clearTimeout(p.timer);
   const wait = Date.now() - p.first > 7000 ? 300 : 1500 + Math.random() * 1000;
-  p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey).catch(e => console.error('converse err', e.message)); }, wait);
+  p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
   pend.set(jid, p);
 }
 // owner-only persona controls
@@ -519,6 +521,7 @@ async function handle(sock, m) {
   const msg = m.message;
   if (!msg) return;
   const inner = msg.ephemeralMessage?.message || msg;
+  let curMedia = null;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
   console.log('TYPE', kind, isGroup ? 'group' : 'dm', 'owner=' + isOwner(m), 'jid=' + (jid.endsWith('@lid') ? 'lid' : jid.endsWith('@g.us') ? 'grp' : 'pn'));
   const ackReact = ['👍', '🔥', '😂', '❤️', '👌'];
@@ -527,17 +530,17 @@ async function handle(sock, m) {
     pushHist(jid, 'user', isStk ? '[بعت استيكر]' : '[بعت صورة]' + (inner.imageMessage?.caption ? ' ' + inner.imageMessage.caption : ''));
     let saved = false;
     try {
-      if (isStk) { await keepSticker(sock, m, inner); saved = true; }
+      if (isStk) { await keepSticker(sock, m, inner); saved = true; curMedia = { buf: m._buf, mime: 'image/webp' }; }
       else {
         const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
         const dir = path.join(STK_DIR, 'img'); fs.mkdirSync(dir, { recursive: true });
         const f = fs.readdirSync(dir).sort(); while (f.length >= 40) fs.rmSync(path.join(dir, f.shift()));
-        fs.writeFileSync(path.join(dir, Date.now() + '.jpg'), buf); scheduleBackup(); saved = true; console.log('IMAGE SAVED', buf.length);
+        fs.writeFileSync(path.join(dir, Date.now() + '.jpg'), buf); scheduleBackup(); saved = true; curMedia = { buf, mime: inner.imageMessage.mimetype || 'image/jpeg' }; console.log('IMAGE SAVED', buf.length);
       }
     } catch (e) { console.error('media err', kind, e.message); }
     if (gstate.get(jid)?.type === 'dare' && !isGroup) { const e = await gameEnd(sock, jid, m, true, pickNR('dareDone', LINES.dareDone)); return gsay(sock, jid, m, e); }
     if (!(inner.imageMessage?.caption || '').trim() || isStk) {
-      if (!isGroup) { const mk2 = jid; return enqueue(sock, jid, m, isStk ? '[بعتلك ستيكر]' : '[بعتلك صورة]', mk2); }
+      if (!isGroup) { return enqueue(sock, jid, m, isStk ? '[بعتلك ستيكر]' : '[بعتلك صورة]', jid, curMedia); }
       return;
     }
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
@@ -571,7 +574,7 @@ async function handle(sock, m) {
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
-  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey);
+  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey, curMedia);
   if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey); }
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   switch (cmd) {
@@ -663,6 +666,11 @@ async function selftest() {
   const fixW = fs.readFileSync(webp), fixP = fs.readFileSync(png);
   dl = async (m) => (m.message.stickerMessage ? fixW : fixP);
   globalThis.noAuto = true;
+  { // clean leftovers from any interrupted earlier run
+    const l = stk().filter(x => x.sender !== 'selftest'); if (l.length !== stk().length) saveStk(l);
+    const p0 = personaLoad(); if (p0.pwhash === createHash('sha256').update('test-pass-123').digest('hex') || /حبيبي|الصفحة/.test(p0.tone || '')) personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: '' });
+    try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc['selftest@s.whatsapp.net']; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
+  }
   await ensureBuiltin();
   out('== BUILD == name=' + BOT_NAME + ' | models: ' + GEM_MODELS.join(', ') + ' then groq gpt-oss-120b');
   out('gemini key present: ' + !!(process.env.GEMINI_KEY || fs.existsSync('gemini_key')));
@@ -703,6 +711,10 @@ async function selftest() {
   sent.length = 0; await handle(sock, mk({ imageMessage: { mimetype: 'image/png' } })); await settle(15000);
   let imgN = 0; try { imgN = fs.readdirSync(imgDir).length; } catch {}
   out('receive image -> ' + show(sent) + ' | images ' + imgBefore.length + ' -> ' + imgN);
+  { const shot = fs.readFileSync('fixtures/shot.png'); const real = fs.readFileSync(path.join(STK_DIR, bs[0].id + '.webp'));
+    dl = async () => shot; mood.delete(jid); sent.length = 0; await handle(sock, mk({ imageMessage: { mimetype: 'image/png' } })); await settle(40000); out('VISION screenshot with text (Meeting moved to 5 PM, Room B12) -> ' + show(sent));
+    dl = async () => real; mood.delete(jid); sent.length = 0; await handle(sock, mk({ stickerMessage: { mimetype: 'image/webp' } })); await settle(40000); out('VISION built-in sticker (' + bs[0].tag + ') -> ' + show(sent));
+    dl = async (m) => (m.message.stickerMessage ? fixW : fixP); }
   await rec('S', '.استيكراتي');
   sent.length = 0; await handle(sock, txt('.استيكر ضحك')); await sleep(3500); out('.استيكر ضحك -> ' + show(sent));
   sent.length = 0; await handle(sock, txt('.رابط https://httpbin.org/image/png')); await sleep(5000); out('.رابط -> ' + show(sent));
