@@ -38,7 +38,7 @@ function scheduleBackup() {
   }, 30000);
 }
 if (process.env.PORT) {
-  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; selftest().catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
+  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
 }
 
@@ -119,7 +119,7 @@ async function aiOnce(prompt, key, level = 0, media = null) {
   const rec = key ? (recent.get(key) || []) : [];
   const sleepMs = sleep;
   const fetchJ = async (url, body, headers) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(40000) });
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
     return r.json();
   };
@@ -281,11 +281,18 @@ const SCR = ['مدرسة', 'جامعة', 'كشري', 'اسكندرية', 'موب
 const shuffle = (w) => { const a = [...w]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } const r = a.join(''); return r === w ? shuffle(w) : r; };
 async function gai(sys, user) {
   let k = process.env.GROQ_KEY || ''; try { k = k || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
+  let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   const run1 = async () => {
+    if (gk) for (const model of GEM_MODELS) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys + ' اكتب بالعامية المصرية الدارجة بس، مش فصحى.' }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 1, maxOutputTokens: 300 } }), signal: AbortSignal.timeout(20000) });
+        if (!r.ok) continue; const j = await r.json(); const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim(); if (t) return t;
+      } catch {}
+    }
     for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
       try {
         const r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, body: JSON.stringify({ model, temperature: 0.8, reasoning_effort: 'low', max_completion_tokens: 150, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }), signal: AbortSignal.timeout(30000) });
-        if (r.status === 429) { await sleep(5000); continue; }
+        if (r.status === 429) { await sleep(3000); continue; }
         const j = await r.json(); const t = j.choices?.[0]?.message?.content?.trim(); if (t) return t;
       } catch {}
     }
@@ -658,6 +665,21 @@ async function handle(sock, m) {
 }
 
 
+async function selftestVision() {
+  const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
+  const sent = []; const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async () => {}, sendMessage: async (j, c) => { sent.push(c); return {}; } };
+  const jid = 'selftest@s.whatsapp.net'; let n = 0; globalThis.noAuto = true;
+  const show = (arr) => arr.map(c => c.text ? 'TEXT: ' + c.text : c.react ? 'REACT: ' + c.react.text : c.sticker ? 'STICKER' : '?').join(' | ') || '(no output)';
+  const run1 = async (label, message, buf) => { mood.delete(jid); history.delete(jid); sent.length = 0; dl = async () => buf; const t0 = Date.now(); await handle(sock, { key: { remoteJid: jid, id: 'V' + (++n), fromMe: false }, message }); for (let i = 0; i < 60 && !sent.some(c => c.text || c.sticker); i++) await sleep(1000); await sleep(1500); out(label + ' -> ' + show(sent) + ' [' + ((Date.now() - t0) / 1000).toFixed(1) + 's] model=' + lastModelUsed); };
+  const shot = fs.readFileSync('fixtures/shot.png');
+  await run1('screenshot with typed text (Meeting moved to 5 PM / Room B12 - bring laptop)', { imageMessage: { mimetype: 'image/png' } }, shot);
+  const pig = Buffer.from(await (await fetch('https://httpbin.org/image/png')).arrayBuffer());
+  await run1('picture with no text (httpbin sample image)', { imageMessage: { mimetype: 'image/png' } }, pig);
+  const pool = stk().filter(x => x.sender !== 'selftest' && x.sender !== 'builtin');
+  for (const x of pool.slice(0, 3)) await run1('saved sticker ' + x.id, { stickerMessage: { mimetype: 'image/webp' } }, fs.readFileSync(path.join(STK_DIR, x.id + '.webp')));
+  const l = stk().filter(x => x.sender !== 'selftest'); saveStk(l);
+  out('VISION DONE'); history.delete(jid); mood.delete(jid);
+}
 async function selftest() {
   const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
   const sent = []; const pres = [];
@@ -684,7 +706,9 @@ async function selftest() {
   globalThis.noAuto = true;
   { // clean leftovers from any interrupted earlier run
     const l = stk().filter(x => x.sender !== 'selftest'); if (l.length !== stk().length) saveStk(l);
-    const p0 = personaLoad(); if (p0.pwhash === createHash('sha256').update('test-pass-123').digest('hex') || /حبيبي|الصفحة/.test(p0.tone || '')) personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: '', owners: p0.owners });
+    const p0 = personaLoad(); const bad = (x) => /معلم خالص|من الصفحة|ربنا يسهلها|يا حبيبي وكلامك هادي جداً/.test(x); const tp = createHash('sha256').update('test-pass-123').digest('hex');
+    const p1 = { ...p0, tone: bad(p0.tone || '') ? '' : p0.tone, rules: (p0.rules || []).filter(x => !bad(x)), phrases: (p0.phrases || []).filter(x => !bad(x)), pwhash: p0.pwhash === tp ? '' : p0.pwhash };
+    if (JSON.stringify(p1) !== JSON.stringify(p0)) personaSave(p1);
     try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc['selftest@s.whatsapp.net']; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
   }
   await ensureBuiltin();
