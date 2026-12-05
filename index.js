@@ -217,7 +217,36 @@ async function handle(sock, m) {
   const msg = m.message;
   if (!msg) return;
   const inner = msg.ephemeralMessage?.message || msg;
-  if (inner.stickerMessage) { pushHist(jid, 'user', '[بعت استيكر]'); keepSticker(sock, m, inner).catch(e => console.error('keep err', e.message)); }
+  const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
+  console.log('TYPE', kind, isGroup ? 'group' : 'dm');
+  const ACK = ['وصلني', 'حلو ده', 'خدته', 'اتحفظ', 'تمام وصل', 'جامد، حفظته', 'شوفته', 'ده هتلاقيه معايا', 'وصل يا معلم'];
+  const ackReact = ['👍', '🔥', '😂', '❤️', '👌'];
+  if (inner.stickerMessage || (inner.imageMessage && !/^[.!\/]/.test((inner.imageMessage.caption || '').trim()))) {
+    const isStk = !!inner.stickerMessage;
+    pushHist(jid, 'user', isStk ? '[بعت استيكر]' : '[بعت صورة]' + (inner.imageMessage?.caption ? ' ' + inner.imageMessage.caption : ''));
+    let saved = false;
+    try {
+      if (isStk) { await keepSticker(sock, m, inner); saved = true; }
+      else {
+        const buf = await downloadMediaMessage(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+        const dir = path.join(STK_DIR, 'img'); fs.mkdirSync(dir, { recursive: true });
+        const f = fs.readdirSync(dir).sort(); while (f.length >= 40) fs.rmSync(path.join(dir, f.shift()));
+        fs.writeFileSync(path.join(dir, Date.now() + '.jpg'), buf); scheduleBackup(); saved = true; console.log('IMAGE SAVED', buf.length);
+      }
+    } catch (e) { console.error('media err', kind, e.message); }
+    if (!(inner.imageMessage?.caption || '').trim() || isStk) {
+      if (!isGroup) {
+        await sleep(600 + Math.random() * 1200);
+        if (!saved) return sock.sendMessage(jid, { text: 'وصلتني بس معرفتش أفتحها، ابعتها تاني' }, { quoted: m });
+        if (Math.random() < 0.4) return sock.sendMessage(jid, { react: { text: pick(ackReact), key: m.key } }).catch(() => {});
+        const t = pick(ACK); console.log('REPLY', JSON.stringify(t)); return sock.sendMessage(jid, { text: t }, { quoted: m });
+      }
+      return;
+    }
+  } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
+    pushHist(jid, 'user', inner.audioMessage ? '[بعت فويس]' : '[بعت ملف أو فيديو]');
+    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) { await sleep(700); return sock.sendMessage(jid, { text: inner.audioMessage ? 'وصلني الفويس بس مش بسمع صوت لسه، اكتبلي' : 'وصلني' }, { quoted: m }); }
+  }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
@@ -242,9 +271,10 @@ async function handle(sock, m) {
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   switch (cmd) {
     case 'stklist': {
-      const l = stk(); if (!l.length) return reply('لسه معنديش استيكرات محفوظة، ابعتلي استيكر وانا هحتفظ بيه.');
+      let nimg = 0; try { nimg = fs.readdirSync(path.join(STK_DIR, 'img')).length; } catch {}
+      const l = stk(); if (!l.length) return reply('لسه معنديش استيكرات محفوظة، ابعتلي استيكر وانا هحتفظ بيه.' + (nimg ? ' وعندي ' + nimg + ' صورة.' : ''));
       const by = {}; l.forEach(x => by[x.tag] = (by[x.tag] || 0) + 1);
-      return reply('عندي ' + l.length + ' استيكر محفوظ.\n' + Object.entries(by).map(([t, n]) => t + ': ' + n).join('\n') + '\nاطلب واحد بـ .استيكر <وسم أو رقم>، أو .استيكر لواحد عشوائي.');
+      return reply('عندي ' + l.length + ' استيكر محفوظ' + (nimg ? ' و' + nimg + ' صورة' : '') + '.\n' + Object.entries(by).map(([t, n]) => t + ': ' + n).join('\n') + '\nاطلب واحد بـ .استيكر <وسم أو رقم>، أو .استيكر لواحد عشوائي.');
     }
     case 'stkpick': {
       const x = stickerFor(arg, arg || null); if (!x) return reply('معنديش استيكرات لسه، ابعتلي كام استيكر الأول.');
