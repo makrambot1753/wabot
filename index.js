@@ -752,6 +752,7 @@ async function handle(sock, m) {
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
+  if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
     const ls = lastStudy.get(jid); const fresh = ls && Date.now() - ls.at < (ls.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
