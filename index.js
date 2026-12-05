@@ -417,7 +417,20 @@ async function autoPlay(sock, jid) {
 
 // ===== MOOD / PACING / CONVERSATION =====
 const OWNER = process.env.OWNER_PHONE || '201114209242';
-const isOwner = (m) => [m.key.remoteJid, m.key.remoteJidAlt, m.key.participant, m.key.participantAlt].some(x => x && String(x).split('@')[0].split(':')[0] === OWNER);
+const base = (x) => String(x || '').split('@')[0].split(':')[0];
+const isOwner = (m) => !!m._owner;
+async function checkOwner(sock, m) {
+  const k = m.key; const ids = [k.remoteJid, k.remoteJidAlt, k.participant, k.participantAlt, m.senderPn, m.participantPn].filter(Boolean);
+  if (ids.some(x => base(x) === OWNER)) return true;
+  const saved = personaLoad().owners || []; if (ids.some(x => saved.includes(base(x)))) return true;
+  const lids = ids.filter(x => /@lid$/.test(x)); if (!lids.length) return false;
+  const lm = sock.signalRepository?.lidMapping;
+  try { for (const l of lids) { const pn = await lm?.getPNForLID?.(l); if (pn && base(pn) === OWNER) { bindOwner(base(l), 'mapping'); return true; } } } catch (e) { console.error('lid map err', e.message); }
+  try { const lid = await lm?.getLIDForPN?.(OWNER + '@s.whatsapp.net'); if (lid && lids.some(l => base(l) === base(lid))) { bindOwner(base(lid), 'mapping2'); return true; } } catch {}
+  try { const r = await sock.onWhatsApp(OWNER + '@s.whatsapp.net'); const lid = r?.[0]?.lid; if (lid && lids.some(l => base(l) === base(lid))) { bindOwner(base(lid), 'onWhatsApp'); return true; } } catch {}
+  return false;
+}
+function bindOwner(id, how) { const p = personaLoad(); p.owners = [...new Set([...(p.owners || []), id])]; personaSave(p); console.log('OWNER BOUND via', how, 'id', id); }
 const mood = new Map(); // key -> {heat, at, wasHot, sinceReply, stk}
 function heatOf(key, add = 0) {
   const now = Date.now(); const m = mood.get(key) || { heat: 0, at: now, wasHot: false, sinceReply: 99, stk: 9 };
@@ -484,7 +497,7 @@ async function personaCmd(sock, jid, m, cmd, arg) {
     case 'p_phrase': if (!arg) return reply('اكتب العبارة بعد الأمر'); p.phrases.push(arg); personaSave(p); return reply('اتضافت العبارة رقم ' + p.phrases.length);
     case 'p_sample': if (!arg) return reply('اكتب جملة من كلامك'); p.samples.push(arg); personaSave(p); return reply('حفظت الجملة، هقلد أسلوبك');
     case 'p_del': { const [kind, n] = arg.split(/\s+/); const arr = { 'قاعدة': p.rules, 'عبارة': p.phrases, 'كلامي': p.samples }[kind]; const i = parseInt(n) - 1; if (!arr || isNaN(i) || !arr[i]) return reply('اكتب: .امسح قاعدة 2 (أو عبارة أو كلامي)'); arr.splice(i, 1); personaSave(p); return reply('اتمسحت'); }
-    case 'p_reset': personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: p.pwhash }); return reply('رجعت الشخصية للأصل');
+    case 'p_reset': personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: p.pwhash, owners: p.owners }); return reply('رجعت الشخصية للأصل');
     case 'p_pw': if (!arg || arg.length < 6) return reply('اكتب باسورد 6 حروف على الأقل بعد الأمر'); p.pwhash = createHash('sha256').update(arg).digest('hex'); personaSave(p); return reply('اتحفظ الباسورد. صفحة التحكم على ' + (SELF_URL || '') + '/admin واسم المستخدم admin');
   }
 }
@@ -521,6 +534,8 @@ async function handle(sock, m) {
   const msg = m.message;
   if (!msg) return;
   const inner = msg.ephemeralMessage?.message || msg;
+  m._owner = await checkOwner(sock, m);
+  console.log('KEY', JSON.stringify({ rj: m.key.remoteJid, rjAlt: m.key.remoteJidAlt, p: m.key.participant, pAlt: m.key.participantAlt, spn: m.senderPn, name: m.pushName }), 'owner=' + m._owner);
   let curMedia = null;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
   console.log('TYPE', kind, isGroup ? 'group' : 'dm', 'owner=' + isOwner(m), 'jid=' + (jid.endsWith('@lid') ? 'lid' : jid.endsWith('@g.us') ? 'grp' : 'pn'));
@@ -668,7 +683,7 @@ async function selftest() {
   globalThis.noAuto = true;
   { // clean leftovers from any interrupted earlier run
     const l = stk().filter(x => x.sender !== 'selftest'); if (l.length !== stk().length) saveStk(l);
-    const p0 = personaLoad(); if (p0.pwhash === createHash('sha256').update('test-pass-123').digest('hex') || /حبيبي|الصفحة/.test(p0.tone || '')) personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: '' });
+    const p0 = personaLoad(); if (p0.pwhash === createHash('sha256').update('test-pass-123').digest('hex') || /حبيبي|الصفحة/.test(p0.tone || '')) personaSave({ tone: '', rules: [], phrases: [], samples: [], pwhash: '', owners: p0.owners });
     try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc['selftest@s.whatsapp.net']; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
   }
   await ensureBuiltin();
