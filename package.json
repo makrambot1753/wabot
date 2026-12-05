@@ -1,0 +1,1 @@
+{"name":"wabot","version":"1.0.0","type":"module","main":"index.js","scripts":{"start":"node index.js"},"dependencies":{"@hapi/boom":"10.0.1","@huggingface/hub":"^2.18.1","@whiskeysockets/baileys":"7.0.2","pino":"10.4.0"}}
