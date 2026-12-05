@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'crypto';
 import * as B from '@whiskeysockets/baileys';
 const makeWASocket = B.default?.default || B.default || B.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, Browsers } = B.useMultiFileAuthState ? B : B.default;
@@ -553,13 +554,18 @@ async function ensureBuiltin() { // no generated stickers: purge any built-in on
 }
 // admin page
 function adminPage(p, msg) {
-  const e = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const e = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   return '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body dir=rtl style="font-family:sans-serif;max-width:640px;margin:20px auto;padding:0 12px"><h3>شخصية البوت</h3>' + (msg ? '<p style="color:green">' + e(msg) + '</p>' : '') + '<form method=post><p>النبرة<br><input name=tone style="width:100%" value="' + e(p.tone) + '"></p><p>قواعد (سطر لكل قاعدة)<br><textarea name=rules rows=5 style="width:100%">' + e((p.rules || []).join('\n')) + '</textarea></p><p>عبارات بيحب تتقال (سطر لكل عبارة)<br><textarea name=phrases rows=4 style="width:100%">' + e((p.phrases || []).join('\n')) + '</textarea></p><p>أمثلة من كلامك (سطر لكل جملة)<br><textarea name=samples rows=4 style="width:100%">' + e((p.samples || []).join('\n')) + '</textarea></p><button style="padding:8px 20px">حفظ</button></form></body>';
 }
 function adminHandler(q, r) {
   const p = personaLoad();
   const auth = (q.headers.authorization || '').split(' ')[1]; const pw = auth ? Buffer.from(auth, 'base64').toString().split(':').slice(1).join(':') : '';
-  const okPw = pw && ((process.env.ADMIN_PW && pw === process.env.ADMIN_PW) || (p.pwhash && createHash('sha256').update(pw).digest('hex') === p.pwhash));
+  const ip = String(q.headers['x-forwarded-for'] || q.socket.remoteAddress || '?').split(',')[0].trim();
+  const now = Date.now(); const fl = (globalThis.admFail ||= new Map()); const rec = fl.get(ip) || { n: 0, until: 0 };
+  if (rec.until > now) { r.writeHead(429, { 'retry-after': String(Math.ceil((rec.until - now) / 1000)), 'content-type': 'text/plain; charset=utf-8' }); return r.end('too many attempts, try later'); }
+  const teq = (a, b) => { const x = createHash('sha256').update(String(a)).digest(), y = createHash('sha256').update(String(b)).digest(); return timingSafeEqual(x, y); };
+  const okPw = pw && ((process.env.ADMIN_PW && teq(pw, process.env.ADMIN_PW)) || (p.pwhash && createHash('sha256').update(pw).digest('hex') === p.pwhash));
+  if (okPw) fl.delete(ip); else if (auth) { rec.n++; if (rec.n >= 10) { rec.until = now + 15 * 60 * 1000; rec.n = 0; console.log('ADMIN lockout', ip.slice(0, 20)); } fl.set(ip, rec); }
   if (!okPw) { r.writeHead(401, { 'www-authenticate': 'Basic realm="bot"', 'content-type': 'text/plain; charset=utf-8' }); return r.end('unauthorized'); }
   if (q.method === 'POST') {
     let b = ''; q.on('data', c => { b += c; if (b.length > 50000) q.destroy(); }); q.on('end', () => {
