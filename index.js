@@ -569,7 +569,7 @@ async function fishOgg(text) {
     if (!r.ok) throw new Error('fish ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length < 2000) throw new Error('fish empty'); return b;
   } finally { clearTimeout(to); }
 }
-async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = false) {
+async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = true) {
   if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '120', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); } }
   globalThis.lastTts = 'edge';
   const tts = new MsEdgeTTS(); await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
@@ -591,7 +591,7 @@ async function voiceExplain(sock, jid, m, question, range) {
   if (!txt) return sock.sendMessage(jid, { text: 'استنى ثانية وابعتهالي تاني' }, { quoted: m });
   try {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {});
-    const ogg = await ttsOgg(txt, undefined, !!m._owner); console.log('VOICE-EXPLAIN chars', txt.length, 'bytes', ogg.length, 'engine', globalThis.lastTts, 'owner', !!m._owner);
+    const ogg = await ttsOgg(txt, undefined, true); console.log('VOICE-EXPLAIN chars', txt.length, 'bytes', ogg.length, 'engine', globalThis.lastTts, 'owner', !!m._owner);
     await sleep(800); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, txt); }
 }
@@ -901,7 +901,7 @@ async function selftestVoice() {
     await handle(sock, { key: { remoteJid: jid, id: 'VO' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, t === 'ازيك عامل ايه' ? 15000 : 1000));
     out(t + ' -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ptt=' + c.ptt + ' ' + c.mimetype + ' ' + c.audio.length + 'B' : c.text ? 'TEXT: ' + c.text.slice(0, 90) : '?').join(' | ') || '(no output)') + ' [' + ((Date.now() - t0) / 1000).toFixed(1) + 's]');
   }
-  for (const ow of [true, false]) { try { const o = await ttsOgg('ازيك يا هندسة، النهاردة هنذاكر حاجة حلوة سوا.', undefined, ow); out('TTS owner=' + ow + ' engine=' + globalThis.lastTts + ' ' + o.length + 'B'); } catch (e) { out('TTS owner=' + ow + ' FAIL ' + e.message); } }
+  for (const ow of [true]) { try { const o = await ttsOgg('ازيك يا هندسة، النهاردة هنذاكر حاجة حلوة سوا.', undefined, ow); out('TTS owner=' + ow + ' engine=' + globalThis.lastTts + ' ' + o.length + 'B'); } catch (e) { out('TTS owner=' + ow + ' FAIL ' + e.message); } }
   out('VOICE DONE'); history.delete(jid); mood.delete(jid);
 }
 async function selftest() {
