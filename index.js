@@ -571,7 +571,7 @@ async function ttsOgg(text, voice = 'ar-EG-SalmaNeural') {
 async function voiceExplain(sock, jid, m, question, range) {
   const st = lastStudy.get(jid); const fresh = st && Date.now() - st.at < (st.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
   let parts = [];
-  if (fresh && STUDY_RE.test(question + ' شرح')) {
+  if (fresh && (question.replace(/[^\u0600-\u06FF ]/g, '').trim().split(/\s+/).length <= 4 || /الملف|الصورة|الصوره|المحاضر|الدرس|السلايد|ده|دي/.test(question))) {
     if (st.kind === 'pdf') { const c = await pdfChunk(st.buf, range?.[0], range?.[1]); parts = [{ inlineData: { mimeType: 'application/pdf', data: c.buf.toString('base64') } }]; }
     else parts = [{ inlineData: { mimeType: st.mime, data: st.buf.toString('base64') } }];
   }
