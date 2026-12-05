@@ -1,4 +1,6 @@
 import { timingSafeEqual } from 'crypto';
+import { PDFDocument } from 'pdf-lib';
+import * as LK from './lookup.js';
 import * as B from '@whiskeysockets/baileys';
 const makeWASocket = B.default?.default || B.default || B.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, Browsers } = B.useMultiFileAuthState ? B : B.default;
@@ -197,7 +199,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -491,6 +493,68 @@ async function describeMedia(buf, mime) {
   }
   return '';
 }
+
+// ===== STUDY (PDF + lecture photos) =====
+const lastStudy = new Map();
+const STUDY_RE = /اشرح|شرح|ذاكر|مذاكر|محاضر|درس|لخص|لخّص|تلخيص|ترجم|ترجمة|المهم|احفظ|يتحفظ|نقط|سلايد|الملف|الكتاب/;
+const STUDY_SYS = 'انت صاحب مذاكرة ذكي بتتكلم بالعامية المصرية. اقرا المحتوى المرفق كويس (كل الصفحات اللي اتبعتتلك). لو النص بلغة تانية ترجمه للعربي في دماغك واشرحه بالعامية. لو الطلب شرح درس: قول الموضوع في جملة، بعدها النقط المهمة بالترتيب (1، 2، 3) كل نقطة سطر أو اتنين، وبعدها "اللي يتحفظ:" وفيه الحاجات اللي لازم تتحفظ بس. فقرات قصيرة، من غير نجوم ولا عناوين ماركداون ولا مقدمة. لو الطلب سؤال محدد جاوبه من الملف مباشرة. متقولش "الملف بيقول" كتير ومتوصفش الشكل. لو في حاجة مش واضحة قول كده بصراحة.';
+async function studyCall(parts, question) {
+  let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
+  if (!gk) return '';
+  for (const model of ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash-lite']) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ systemInstruction: { parts: [{ text: STUDY_SYS }] }, contents: [{ role: 'user', parts: [...parts, { text: question }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 2200 } }), signal: AbortSignal.timeout(90000) });
+      if (!r.ok) throw new Error(model + ' ' + r.status);
+      const j = await r.json(); const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+      if (t) { console.log('STUDY', model, t.length); return t; }
+    } catch (e) { console.error('study fail', e.message); }
+  }
+  return '';
+}
+async function pdfChunk(buf, from, to, maxPages = 20) {
+  const src = await PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false }); const total = src.getPageCount();
+  let a = Math.max(1, from || 1), b = Math.min(total, to || (a + maxPages - 1)); if (b - a + 1 > 25) b = a + 24;
+  if (a > total) a = Math.max(1, total - maxPages + 1);
+  const out = await PDFDocument.create(); const idx = []; for (let i = a - 1; i < b; i++) idx.push(i);
+  (await out.copyPages(src, idx)).forEach(p => out.addPage(p));
+  return { buf: Buffer.from(await out.save()), total, a, b };
+}
+async function say(sock, jid, m, text) {
+  const paras = text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); const parts = []; let cur = '';
+  for (const p of paras) { if ((cur + '\n\n' + p).length > 900 && cur) { parts.push(cur); cur = p; } else cur = cur ? cur + '\n\n' + p : p; } if (cur) parts.push(cur);
+  for (let i = 0; i < Math.min(parts.length, 5); i++) { await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1200 + Math.min(2500, parts[i].length * 8)); await sock.sendMessage(jid, { text: noEmoji(parts[i]) }, i === 0 ? { quoted: m } : {}); }
+  await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+}
+async function studyRun(sock, jid, m, st, question, range) {
+  let parts, note = '';
+  if (st.kind === 'pdf') {
+    const c = await pdfChunk(st.buf, range?.[0], range?.[1]);
+    parts = [{ inlineData: { mimeType: 'application/pdf', data: c.buf.toString('base64') } }];
+    if (c.total > c.b - c.a + 1) note = '\n\n(قريت من صفحة ' + c.a + ' لـ ' + c.b + ' من ' + c.total + '. لو عايز جزء تاني قولي مثلاً: اشرح من صفحة ' + (c.b + 1) + ' لـ ' + Math.min(c.total, c.b + 20) + ')';
+    console.log('STUDY pdf pages', c.a, c.b, 'of', c.total, 'bytes', c.buf.length);
+  } else parts = [{ inlineData: { mimeType: st.mime, data: st.buf.toString('base64') } }];
+  const out = await studyCall(parts, question);
+  if (!out) return say(sock, jid, m, 'السيستم تقيل عليا دلوقتي، ابعتلي تاني كمان شوية وهشرحهولك');
+  return say(sock, jid, m, out + note);
+}
+const parseRange = (t) => { const m = (t || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/(\d+)\s*(?:-|الى|إلى|لـ|ل|to)\s*(\d+)/); return m ? [Number(m[1]), Number(m[2])] : null; };
+
+const URL_RE = /https?:\/\/[^\s]+/i;
+async function lookupCtx(body) {
+  const t = body.trim(); const low = t.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  try {
+    const u = low.match(URL_RE);
+    if (u) { const p = await LK.fetchPage(u[0].replace(/[)\].,،]+$/, ''), 7000); console.log('LOOKUP page', p.url); return 'نص الصفحة ' + p.url + ' (العنوان: ' + p.title + '): ' + p.text; }
+    if (/طقس|الجو|درجة الحرار|حرارة|هتمطر|مطر/.test(low) && !/^(الجو|جو)\s+(حلو|وحش)/.test(low)) { const c = (low.match(/(?:في|ب|فى)\s*([\u0600-\u06FFa-zA-Z ]{2,20})/) || [])[1] || 'القاهرة'; const w = await LK.weather(c.replace(/(النهاردة|بكرة|دلوقتي|كام|ايه)/g, '').trim() || 'القاهرة'); console.log('LOOKUP weather'); return w; }
+    if (/(سعر|بكام|كام|تحويل|حول).*(دولار|يورو|ريال|درهم|استرليني|دينار)|(دولار|يورو|ريال|درهم|استرليني|دينار).*(بكام|كام|سعر)|\d+\s*(دولار|يورو|ريال|درهم)/.test(low)) { const f = await LK.fx(low); console.log('LOOKUP fx'); return f; }
+    if (/اخبار|أخبار|خبر|جديد (في|عن)/.test(low)) { const q = low.replace(/اخبار|أخبار|خبر|ايه|إيه|عن|النهاردة|اخر|آخر/g, '').trim() || 'مصر'; const n = await LK.news(q); console.log('LOOKUP news'); return 'عناوين أخبار حديثة (Google News): ' + n.join(' | '); }
+    if (/^(مين|ايه|إيه|يعني ايه|يعني إيه|امتى|فين|ازاي|اشهر|عاصمة|عدد|كام عدد|ليه|هل)\s.{6,}|دور على|ابحث|سعر (الذهب|الفراخ|البيض|السكر|الحديد|الاسمنت|البنزين|الأرز)|ساعات عمل|مواعيد/.test(low) && !/انت|إنت|بتحب|بتعمل|حبيبي|صاحبي|معايا|عليا/.test(low)) {
+      const q = low.replace(/^(دور على|ابحث عن|ابحث)\s*/, ''); const parts = []; try { parts.push(await LK.search(q)); } catch {} try { if (/سعر|اخبار|أخبار|النهاردة|اليوم|اخر|آخر|مواعيد/.test(low)) parts.push('عناوين حديثة: ' + (await LK.news(q)).slice(0, 4).join(' | ')); } catch {}
+      if (parts.length) { console.log('LOOKUP search'); return parts.join('\n'); }
+    }
+  } catch (e) { console.error('lookup fail', e.message); }
+  return '';
+}
 async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
   if (level >= 1) st.wasHot = true;
@@ -602,7 +666,7 @@ async function handle(sock, m) {
         const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
         const dir = path.join(STK_DIR, 'img'); fs.mkdirSync(dir, { recursive: true });
         const f = fs.readdirSync(dir).sort(); while (f.length >= 40) fs.rmSync(path.join(dir, f.shift()));
-        fs.writeFileSync(path.join(dir, Date.now() + '.jpg'), buf); scheduleBackup(); saved = true; curMedia = { buf, mime: inner.imageMessage.mimetype || 'image/jpeg' }; console.log('IMAGE SAVED', buf.length);
+        fs.writeFileSync(path.join(dir, Date.now() + '.jpg'), buf); scheduleBackup(); saved = true; curMedia = { buf, mime: inner.imageMessage.mimetype || 'image/jpeg' }; lastStudy.set(jid, { kind: 'img', buf, mime: inner.imageMessage.mimetype || 'image/jpeg', at: Date.now() }); console.log('IMAGE SAVED', buf.length);
       }
     } catch (e) { console.error('media err', kind, e.message); }
     if (gstate.get(jid)?.type === 'dare' && !isGroup) { const e = await gameEnd(sock, jid, m, true, pickNR('dareDone', LINES.dareDone)); return gsay(sock, jid, m, e); }
@@ -610,6 +674,16 @@ async function handle(sock, m) {
       if (!isGroup) { return enqueue(sock, jid, m, isStk ? '[بعتلك ستيكر]' : '[بعتلك صورة]', jid, curMedia); }
       return;
     }
+  } else if (inner.documentMessage && /pdf/i.test(inner.documentMessage.mimetype || '') && !isGroup) {
+    if (Number(inner.documentMessage.fileLength) > 18 * 1024 * 1024) return sock.sendMessage(jid, { text: 'الملف ده كبير أوي، ابعتلي نسخة أصغر من 18 ميجا أو جزء منه' }, { quoted: m });
+    try {
+      const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+      const st = { kind: 'pdf', buf, at: Date.now() }; lastStudy.set(jid, st);
+      const cap = (inner.documentMessage.caption || '').trim();
+      const q = cap && !/^[.!\/]/.test(cap) ? cap : 'ده ملف PDF بعتهولك صاحبك للمذاكرة. اشرحله اللي فيه: الموضوع، النقط المهمة بالترتيب، واللي يتحفظ.';
+      await studyRun(sock, jid, m, st, q, parseRange(cap));
+    } catch (e) { console.error('pdf err', e.message); await sock.sendMessage(jid, { text: 'معرفتش أفتح الملف ده، جرب تبعته تاني' }, { quoted: m }); }
+    return;
   } else if (inner.audioMessage && !isGroup) {
     let tx = ''; try { const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); tx = await transcribeAudio(buf, inner.audioMessage.mimetype); } catch (e) { console.error('audio err', e.message); }
     pushHist(jid, 'user', '[بعت فويس]');
@@ -646,6 +720,11 @@ async function handle(sock, m) {
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
+  if (!isGroup && !hasPrefix && !curMedia) {
+    const ls = lastStudy.get(jid); const fresh = ls && Date.now() - ls.at < (ls.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
+    if (ls && fresh && STUDY_RE.test(body) && body.length < 220) { console.log('STUDY follow-up', ls.kind); return studyRun(sock, jid, m, ls, 'طلب صاحبك: ' + body + '. لو طلب شرح درس اشرحه: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(body)); }
+  }
+  if (!isGroup && !hasPrefix && !curMedia && !gstate.get(jid)) { const lc = await lookupCtx(body); if (lc) arg = arg + '\n[معلومات حية من النت، جاوب منها مباشرة بالعامية في سطرين أو تلاتة من غير ما تقول لقيت أو حسب البحث، وحط اللينك بس لو مهم. لو المعلومة مش واضحة قول كده بصراحة ومتألفش أرقام: ' + lc.slice(0, 7000) + ']'; }
   if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey, curMedia);
   if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey); }
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
@@ -690,6 +769,17 @@ async function handle(sock, m) {
       const r = await fetch('https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=768&height=768&nologo=true', { signal: AbortSignal.timeout(90000) });
       if (!r.ok) return reply('معرفتش أعمل الصورة، جرب وصف تاني.');
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()), caption: arg }, { quoted: m });
+    }
+    case 'study': {
+      const q = ctx?.quotedMessage; let st = lastStudy.get(jid);
+      try { if (q?.documentMessage && /pdf/i.test(q.documentMessage.mimetype || '')) st = { kind: 'pdf', buf: await dl({ key: m.key, message: q }, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }), at: Date.now() }; else if (q?.imageMessage) st = { kind: 'img', mime: q.imageMessage.mimetype || 'image/jpeg', buf: await dl({ key: m.key, message: q }, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }), at: Date.now() }; } catch (e) { console.error('study dl', e.message); }
+      if (!st) return reply('ابعتلي PDF أو صورة المحاضرة الأول وبعدها قولي اشرح');
+      return studyRun(sock, jid, m, st, 'طلب صاحبك: ' + (arg || 'اشرح الدرس') + '. اشرح: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(arg));
+    }
+    case 'lookup': {
+      if (!arg) return reply('اكتب اللي عايز تدور عليه بعد .بحث');
+      const lc = await lookupCtx(arg) || await LK.search(arg).catch(() => '');
+      return enqueue(sock, jid, m, arg + (lc ? '\n[معلومات حية من النت، جاوب منها مباشرة بالعامية من غير مقدمة، واللينك لو مهم: ' + lc.slice(0, 7000) + ']' : ''), mkey, null);
     }
     case 'vidaudio': case 'vidvoice': {
       const q = ctx?.quotedMessage; const lv = lastVideo.get(jid);
