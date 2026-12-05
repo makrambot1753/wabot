@@ -339,7 +339,7 @@ function xoBotMove(b) {
   if (Math.random() < 0.3) return pick(free); // sometimes plays a casual move so the user can win
   return xoMinimax([...b], 'O').m;
 }
-const xoBoard = (b) => '```\n' + [0, 3, 6].map(r => [0, 1, 2].map(c => b[r + c] || String(r + c + 1)).join(' | ')).join('\n─┼─┼─\n') + '\n```';
+const xoBoard = (b) => '```\n' + [0, 3, 6].map(r => [0, 1, 2].map(c => ' ' + (b[r + c] || String(r + c + 1)) + ' ').join('|')).join('\n---+---+---\n') + '\n```';
 async function xoMove(sock, jid, m, g, n) {
   const i = n - 1; const b = g.b;
   if (!(i >= 0 && i < 9)) { await gsay(sock, jid, m, 'اختار مربع من 1 لـ 9'); return true; }
