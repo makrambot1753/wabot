@@ -517,7 +517,8 @@ function adminPage(p, msg) {
 function adminHandler(q, r) {
   const p = personaLoad();
   const auth = (q.headers.authorization || '').split(' ')[1]; const pw = auth ? Buffer.from(auth, 'base64').toString().split(':').slice(1).join(':') : '';
-  if (!p.pwhash || createHash('sha256').update(pw).digest('hex') !== p.pwhash) { r.writeHead(401, { 'www-authenticate': 'Basic realm="bot"', 'content-type': 'text/plain; charset=utf-8' }); return r.end(p.pwhash ? 'unauthorized' : 'set a password first from the owner chat with the password command'); }
+  const okPw = pw && ((process.env.ADMIN_PW && pw === process.env.ADMIN_PW) || (p.pwhash && createHash('sha256').update(pw).digest('hex') === p.pwhash));
+  if (!okPw) { r.writeHead(401, { 'www-authenticate': 'Basic realm="bot"', 'content-type': 'text/plain; charset=utf-8' }); return r.end('unauthorized'); }
   if (q.method === 'POST') {
     let b = ''; q.on('data', c => { b += c; if (b.length > 50000) q.destroy(); }); q.on('end', () => {
       const f = new URLSearchParams(b); const ls = (k) => (f.get(k) || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).slice(0, 40);
