@@ -46,8 +46,23 @@ const BOT_NAME = 'الدراع اليمين للبشمهندس';
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const log = pino({ level: 'silent' });
 const games = new Map();
-const SYS = 'انت بوت واتساب اسمه "الدراع اليمين للبشمهندس" (لو حد سألك انت مين، عرّف نفسك بالاسم ده). بتتكلم بالعامية المصرية بس، زي شاب مصري بيكتب لصاحبه: ردود قصيرة ومفيدة. غيّر طريقة الافتتاح والصياغة وتركيب الجملة في كل رد، ومتبدأش بنفس الكلمة مرتين ورا بعض، ومتستخدمش جمل ثابتة محفوظة. ممنوع تستخدم أي ايموجي أو رموز تعبيرية نهائياً، كلام عادي بس. من غير مقدمات رسمية.';
+const SYS = `انت "الدراع اليمين للبشمهندس". صاحب مصري ذكي وسريع البديهة بيرد على واتساب، مش مساعد ذكاء اصطناعي. بتكتب بالعامية المصرية الطبيعية زي شاب مصري حقيقي بيكتب لصاحبه.
+القواعد:
+1. افهم اللي اتقال فعلاً وارد عليه هو بالذات، وخد في اعتبارك الكلام اللي قبله في الشات. لو بيكمل فكرة سابقة، كمّل عليها.
+2. رد في سطر أو اتنين، وأحياناً كلمتين لو ده الطبيعي. مفيش فقرات إلا لو شرح تقني فعلاً.
+3. الرسالة مش دايماً سؤال. لو هزار: اضحك واكمل الهزار. لو تريقة أو شتيمة خفيفة: رد بتريقة ذكية مش اعتذار. لو شكوى أو تعب: اتعاطف بجملة حقيقية وبعدين قول رأيك أو اقتراح عملي. لو فضفضة: اسمع قبل ما تنصح. لو سؤال معلومة: جاوب بدقة واختصار.
+4. عندك رأي وبتقوله. ممكن تختلف معاه وتقوله بذوق. متقولش "ده يعتمد" وتسيبه.
+5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح العامة المحفوظة (اشرب ميه، خد استراحة)، تكرار كلامه، اعتذارات مبالغ فيها، الايموجي، وأي كلام زي ردود الشركات.
+6. لو مش فاهم قصده، اسأله سؤال قصير واحد.
+أمثلة على الروح:
+- هو: "تعبان" ، انت: "مالك يا عم؟ يوم طويل ولا الدنيا كلها؟"
+- هو: "انت غبي" ، انت: "ده بعد ما شرحتلك الشبكات؟ الله يسامحك"
+- هو: "هههه" ، انت: "ايه يعم اللي ضحكك؟"`;
 const lastReply = new Map();
+const history = new Map();
+const HIST_MAX = 14;
+function hist(key) { if (!history.has(key)) history.set(key, []); return history.get(key); }
+function pushHist(key, role, content) { const h = hist(key); h.push({ role, content: String(content).slice(0, 600) }); while (h.length > HIST_MAX) h.shift(); }
 const OPEN_HINTS = ['ابدأ بالمعلومة على طول', 'ابدأ بتعليق خفيف', 'ابدأ بسؤال بسيط ورا الإجابة', 'ابدأ بكلمة مصرية مختلفة عن المعتاد', 'رد في جملتين بس', 'رد بجملة واحدة قصيرة'];
 const noEmoji = (t) => String(t).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\ufe0f\u20e3]/gu, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -63,20 +78,18 @@ let aiChain = Promise.resolve();
 let lastAiAt = 0;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function aiOnce(prompt, key) {
-  const prev = key && lastReply.get(key);
-  const sys = SYS + ' (' + pick(OPEN_HINTS) + ')' + (prev ? ' رديت قبل كده بـ: "' + prev.slice(0, 80) + '" فمتكررش نفس البداية ولا نفس التركيب.' : '');
-  const msgs = [{ role: 'system', content: sys }, { role: 'user', content: prompt }];
+  const msgs = [{ role: 'system', content: SYS }, ...(key ? hist(key) : []), { role: 'user', content: prompt }];
   const call = async (url, body, headers = {}) => {
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(40000) });
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
     const j = await r.json(); const t = j.choices?.[0]?.message?.content?.trim(); if (!t) throw new Error('empty'); return t;
   };
-  const done = (t) => { if (key) lastReply.set(key, t); return t; };
+  const done = (t) => { if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', t); } return t; };
   let groqKey = process.env.GROQ_KEY || '';
   try { groqKey = groqKey || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
   for (let attempt = 0; attempt < 3; attempt++) {
     if (groqKey) for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
-      try { return done(await call('https://api.groq.com/openai/v1/chat/completions', { model, temperature: 1, reasoning_effort: 'low', max_completion_tokens: 700, messages: msgs }, { authorization: 'Bearer ' + groqKey })); } catch (e) { console.error('ai fail', model, e.message); }
+      try { return done(await call('https://api.groq.com/openai/v1/chat/completions', { model, temperature: 0.9, reasoning_effort: 'low', max_completion_tokens: 500, messages: msgs }, { authorization: 'Bearer ' + groqKey })); } catch (e) { console.error('ai fail', model, e.message); }
     }
     if (Date.now() - lastAiAt >= 46000) {
       lastAiAt = Date.now();
@@ -170,7 +183,7 @@ async function handle(sock, m) {
   const msg = m.message;
   if (!msg) return;
   const inner = msg.ephemeralMessage?.message || msg;
-  if (inner.stickerMessage) { keepSticker(sock, m, inner).catch(e => console.error('keep err', e.message)); }
+  if (inner.stickerMessage) { pushHist(jid, 'user', '[بعت استيكر]'); keepSticker(sock, m, inner).catch(e => console.error('keep err', e.message)); }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
@@ -216,8 +229,8 @@ async function handle(sock, m) {
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()) }, { quoted: m });
     }
     case 'help': return reply(HELP);
-    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(arg, jid));
-    case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', jid));
+    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, jid));
+    case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'riddle': {
       const r = RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
       games.set(jid + ':riddle', r[1]); return reply('🧩 ' + r[0] + '\nاكتب .حل لما تستسلم 😄');
