@@ -58,7 +58,7 @@ const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاح�
 4. عندك رأي وبتقوله بلطف حتى لو بتختلف معاه.
 5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، الايموجي في النص، كلام الشركات، وتكرار كلامك القديم.
 6. لو مش فاهم قصده اسأله سؤال قصير واحد.
-7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (تقريباً مرة من كل خمس ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
+8. لو الرسالة [بعتلك ستيكر] رد زي ما أي حد بيرد على ستيكر: ستيكر مناسب بس ([[ستيكر:وسم]] لوحده) أو جملة قصيرة طبيعية مناسبة للموقف. لو [بعتلك صورة] انت مش شايف محتواها، اسأل بطبيعية ايه ده أو علّق بشكل عام. لو [بعتلك فويس] قول بطبيعية إنك مش بتسمع فويسات واطلب يكتب. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
 const MOOD_DIR = [
   '',
   'الشخص بعت رسايل كتير ورا بعض وبدأت تتضايق شوية. ردك دلوقتي أقصر وأنشف وأقل حنية من العادة، من غير ما تكون وحش.',
@@ -192,7 +192,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -309,9 +309,46 @@ async function startGame(sock, jid, m, type, arg = '') {
   if (type === 'riddle') { const r = pick(RIDDLES); g.q = r[0]; g.a = r[1]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, r[0] + '\n(معاك 3 محاولات، أو قول سيبك)'); }
   if (type === 'trivia') { const r = pick(TRIVIA); g.q = r[0]; g.a = r[1]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, pick(['سؤال ثقافة عامة: ', 'جاوب لو تعرف: ', 'مسابقة: ']) + r[0]); }
   if (type === 'scr') { const w = pick(SCR); g.a = [w]; g.tries = 0; g.max = 4; gstate.set(jid, g); return gsay(sock, jid, m, 'رتب الحروف دي وطلّع الكلمة: ' + shuffle(w).split('').join(' ')); }
+  if (type === 'xo') { g.b = Array(9).fill(''); gstate.set(jid, g); return gsay(sock, jid, m, 'اكس او. انت X وانا O وانت تبدأ. اختار رقم المربع\n' + xoBoard(g.b)); }
   if (type === 'wyr') { g.q = pick(WYR); gstate.set(jid, g); return gsay(sock, jid, m, 'خيرني: ' + g.q + ' جاوب واتحمل تعليقي'); }
   if (type === 'dare') { g.q = pick(DARES); gstate.set(jid, g); return gsay(sock, jid, m, 'تحدي: ' + g.q + '\nلما تخلص قول عملتها'); }
   if (type === 'tq') { g.s = pick(SECRETS); g.qn = 0; gstate.set(jid, g); return gsay(sock, jid, m, 'فكرت في حاجة (شيء أو شخص أو مكان). اسألني أسئلة جوابها ايوه ولا لا، ومعاك 20 سؤال. خمّن الاسم في أي وقت'); }
+}
+
+const XO_LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const xoWinner = (b) => { for (const [x, y, z] of XO_LINES) if (b[x] && b[x] === b[y] && b[x] === b[z]) return b[x]; return b.every(Boolean) ? 'draw' : null; };
+function xoMinimax(b, turn) {
+  const w = xoWinner(b); if (w === 'O') return { s: 1 }; if (w === 'X') return { s: -1 }; if (w === 'draw') return { s: 0 };
+  let best = null;
+  for (let i = 0; i < 9; i++) if (!b[i]) { b[i] = turn; const r = xoMinimax(b, turn === 'O' ? 'X' : 'O'); b[i] = ''; const s2 = r.s; if (!best || (turn === 'O' ? s2 > best.s : s2 < best.s)) best = { s: s2, m: i }; }
+  return best;
+}
+function xoBotMove(b) {
+  const free = b.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  if (Math.random() < 0.3) return pick(free); // sometimes plays a casual move so the user can win
+  return xoMinimax([...b], 'O').m;
+}
+const xoBoard = (b) => '```\n' + [0, 3, 6].map(r => [0, 1, 2].map(c => b[r + c] || String(r + c + 1)).join(' | ')).join('\n─┼─┼─\n') + '\n```';
+async function xoMove(sock, jid, m, g, n) {
+  const i = n - 1; const b = g.b;
+  if (!(i >= 0 && i < 9)) { await gsay(sock, jid, m, 'اختار مربع من 1 لـ 9'); return true; }
+  if (b[i]) { await gsay(sock, jid, m, 'المربع ده مشغول، اختار واحد تاني\n' + xoBoard(b)); return true; }
+  b[i] = 'X'; let w = xoWinner(b);
+  const [who, name] = whoOf(m);
+  const finish = async (kind, line) => {
+    if (kind === 'user') addScore(jid, who, name, true); else if (kind === 'bot') addScore(jid, who, name, false);
+    gstate.delete(jid);
+    await sock.sendMessage(jid, { react: { text: kind === 'user' ? pick(['😭', '👏', '😤']) : kind === 'bot' ? pick(['😎', '😂']) : '🤝', key: m.key } }).catch(() => {});
+    await gsay(sock, jid, m, line + '\n' + xoBoard(b));
+    return true;
+  };
+  if (w === 'X') return finish('user', pick(['برافو عليك، كسبتني. لعبتها صح', 'كسبتني المرة دي، حركة ذكية منك', 'مبروك، المرة الجاية مش هسهلها عليك']));
+  if (w === 'draw') return finish('draw', pick(['تعادل، لعبتها حلو', 'مفيش غالب ولا مغلوب المرة دي']));
+  const bm = xoBotMove(b); b[bm] = 'O'; w = xoWinner(b);
+  if (w === 'O') return finish('bot', pick(['المرة دي ليا، بس كنت قريب منك. تحب نعيد؟', 'فزت المرة دي، حظك المرة الجاية']));
+  if (w === 'draw') return finish('draw', pick(['تعادل، لعبتها حلو', 'مفيش غالب ولا مغلوب المرة دي']));
+  await gsay(sock, jid, m, pick(['لعبت في ' + (bm + 1), 'أنا في ' + (bm + 1), 'دوري، حطيت في ' + (bm + 1)]) + '\n' + xoBoard(b) + '\nدورك');
+  return true;
 }
 const STOPRE = /^(سيبك|وقف|كفاية|مش عايز|استسلمت|خلاص انا استسلمت|مش هلعب)/;
 async function gameMove(sock, jid, m, text) {
@@ -320,11 +357,12 @@ async function gameMove(sock, jid, m, text) {
   const t = nrm(text); g.at = Date.now();
   if (STOPRE.test(t)) {
     gstate.delete(jid); const [who, name] = whoOf(m);
-    const rev = g.type === 'num' ? ' الرقم كان ' + g.n : g.type === 'tq' ? ' كنت مفكر في ' + g.s : (g.a ? ' الإجابة كانت ' + (Array.isArray(g.a) ? g.a[0] : g.a) : '');
-    if (g.type !== 'wyr' && g.type !== 'dare') addScore(jid, who, name, false);
+    const rev = g.type === 'xo' ? '' : g.type === 'num' ? ' الرقم كان ' + g.n : g.type === 'tq' ? ' كنت مفكر في ' + g.s : (g.a ? ' الإجابة كانت ' + (Array.isArray(g.a) ? g.a[0] : g.a) : '');
+    if (g.type !== 'wyr' && g.type !== 'dare' && g.type !== 'xo') addScore(jid, who, name, false);
     return gsay(sock, jid, m, pick(['ماشي، نلعب وقت تاني', 'براحتك، مفيش مشكلة', 'تمام، نكمل في وقت تاني']) + rev), true;
   }
   const moves = pushHist(jid, 'user', text), [who, name] = whoOf(m);
+  if (g.type === 'xo') { const d = (text.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).match(/\d/) || [])[0]; if (d === undefined) return false; return xoMove(sock, jid, m, g, parseInt(d)); }
   if (g.type === 'num') {
     const d = (text.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).match(/\d+/) || [])[0];
     if (d === undefined) { if (/\?|؟|ليه|ازاي|ايه/.test(text)) return false; await gsay(sock, jid, m, pickNR('nan', LINES.nan)); return true; }
@@ -368,7 +406,7 @@ async function gameMove(sock, jid, m, text) {
 const autoSeen = new Map(); const autoLast = new Map();
 async function autoPlay(sock, jid) {
   autoLast.set(jid, Date.now());
-  const type = pick(['wyr', 'dare', 'riddle', 'trivia', 'scr', 'num']);
+  const type = pick(['wyr', 'dare', 'riddle', 'trivia', 'scr', 'num', 'xo']);
   const m = { key: { remoteJid: jid, id: 'auto' } };
   await gsay(sock, jid, m, pick(['فاضي؟ تعالى نلعب حاجة صغيرة', 'عندي لعبة لطيفة لو حابب', 'تحب نلعب حاجة ونفك شوية؟']), false);
   await sleep(1500); return startGame(sock, jid, m, type);
@@ -387,10 +425,10 @@ const pend = new Map();
 const lastText = new Map();
 const moodTag = (t) => { for (const [re, tags] of MOODS) if (re.test(t || '')) return tags[0]; return 'عام'; };
 async function typeAndSend(sock, jid, m, getText, quoted = true) {
-  if (Math.random() < 0.5) await sleep(500 + Math.random() * 2000);
+  if (Math.random() < 0.4) await sleep(400 + Math.random() * 1200);
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   const t0 = Date.now(); const text = await getText();
-  const target = Math.min(6000, Math.max(4000, 1500 + 40 * String(text || '').length));
+  const target = Math.min(5000, Math.max(3000, 1200 + 35 * String(text || '').length));
   const left = target - (Date.now() - t0); if (left > 0) await sleep(left);
   await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   return text;
@@ -408,15 +446,21 @@ async function converse(sock, jid, m, text, mkey) {
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level); return out; });
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const clean = noEmoji(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '')).trim();
-  st.stk++; if (tag && st.stk < 3 && clean) tag = null; // cap: not in consecutive replies
-  if (clean) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
-  if (tag) { const x = stickerFor('', tag, true); if (x) { st.stk = 0; if (clean) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, clean ? {} : { quoted: m }); } }
+  st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
+  const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
+  let stickerOnly = false;
+  if (level === 0 && playful && st.stk >= 2) {
+    if (!tag && Math.random() < 0.55) tag = moodTag(text) !== 'عام' ? moodTag(text) : pick(['ضحك', 'حب', 'موافقة', 'نار', 'تصفيق', 'حضن']);
+    if (tag && toks(clean).length <= 7 && Math.random() < 0.5) stickerOnly = true;
+  }
+  if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
+  if (tag) { const x = stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey) {
   heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
   p.msgs.push(text); p.m = m; clearTimeout(p.timer);
-  const wait = Date.now() - p.first > 9000 ? 300 : 2200 + Math.random() * 2300;
+  const wait = Date.now() - p.first > 7000 ? 300 : 1500 + Math.random() * 1000;
   p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey).catch(e => console.error('converse err', e.message)); }, wait);
   pend.set(jid, p);
 }
@@ -477,7 +521,6 @@ async function handle(sock, m) {
   const inner = msg.ephemeralMessage?.message || msg;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
   console.log('TYPE', kind, isGroup ? 'group' : 'dm', 'owner=' + isOwner(m), 'jid=' + (jid.endsWith('@lid') ? 'lid' : jid.endsWith('@g.us') ? 'grp' : 'pn'));
-  const ACK = ['وصلني', 'حلو ده', 'خدته', 'اتحفظ', 'تمام وصل', 'جامد، حفظته', 'شوفته', 'ده هتلاقيه معايا', 'وصل يا معلم'];
   const ackReact = ['👍', '🔥', '😂', '❤️', '👌'];
   if (inner.stickerMessage || (inner.imageMessage && !/^[.!\/]/.test((inner.imageMessage.caption || '').trim()))) {
     const isStk = !!inner.stickerMessage;
@@ -494,18 +537,12 @@ async function handle(sock, m) {
     } catch (e) { console.error('media err', kind, e.message); }
     if (gstate.get(jid)?.type === 'dare' && !isGroup) { const e = await gameEnd(sock, jid, m, true, pickNR('dareDone', LINES.dareDone)); return gsay(sock, jid, m, e); }
     if (!(inner.imageMessage?.caption || '').trim() || isStk) {
-      if (!isGroup) {
-        await sleep(600 + Math.random() * 1200);
-        if (!saved) return sock.sendMessage(jid, { text: 'وصلتني بس معرفتش أفتحها، ابعتها تاني' }, { quoted: m });
-        if (isStk && Math.random() < 0.3) { const x = pick(stk()); if (x) return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); }
-        if (Math.random() < 0.4) return sock.sendMessage(jid, { react: { text: pick(ackReact), key: m.key } }).catch(() => {});
-        const t = pick(ACK); console.log('REPLY', JSON.stringify(t)); return sock.sendMessage(jid, { text: t }, { quoted: m });
-      }
+      if (!isGroup) { const mk2 = jid; return enqueue(sock, jid, m, isStk ? '[بعتلك ستيكر]' : '[بعتلك صورة]', mk2); }
       return;
     }
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
     pushHist(jid, 'user', inner.audioMessage ? '[بعت فويس]' : '[بعت ملف أو فيديو]');
-    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) { await sleep(700); return sock.sendMessage(jid, { text: inner.audioMessage ? 'وصلني الفويس بس مش بسمع صوت لسه، اكتبلي' : 'وصلني' }, { quoted: m }); }
+    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) return enqueue(sock, jid, m, inner.audioMessage ? '[بعتلك فويس]' : '[بعتلك فيديو أو ملف]', jid);
   }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo;
@@ -519,7 +556,7 @@ async function handle(sock, m) {
   if (!isGroup) autoSeen.set(jid, Date.now());
   { const mv = hasPrefix ? body.slice(1).trim() : body; const known = hasPrefix && ALIAS[mv.split(/\s+/)[0].toLowerCase()];
     if (gstate.get(jid) && !known && mv) { if (await gameMove(sock, jid, m, mv)) return; } }
-  if (!isGroup && !hasPrefix && !gstate.get(jid) && /ه{3,}|😂|🤣/.test(body) && Date.now() - (autoLast.get(jid) || 0) > 40 * 60 * 1000 && Math.random() < 0.15) { await sleep(1500); return autoPlay(sock, jid); }
+  if (!globalThis.noAuto && !isGroup && !hasPrefix && !gstate.get(jid) && /ه{3,}|😂|🤣/.test(body) && Date.now() - (autoLast.get(jid) || 0) > 40 * 60 * 1000 && Math.random() < 0.15) { await sleep(1500); return autoPlay(sock, jid); }
   let cmd = null, arg = '';
   if (hasPrefix) {
     const parts = body.slice(1).trim().split(/\s+/);
@@ -564,13 +601,13 @@ async function handle(sock, m) {
     case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
-    case 'riddle': case 'trivia': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
+    case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
     case 'game': return startGame(sock, jid, m, 'num');
     case 'answer': { const g = gstate.get(jid); if (!g) return reply('مفيش لعبة شغالة، اكتب .العاب'); return gameMove(sock, jid, m, 'سيبك'); }
     case 'guess': { if (!gstate.get(jid)) return reply('ابدأ لعبة الأول بـ .لعبة'); return gameMove(sock, jid, m, arg); }
     case 'stop': { if (!gstate.get(jid)) return reply('مفيش لعبة شغالة أصلاً'); return gameMove(sock, jid, m, 'سيبك'); }
     case 'score': { const c = scoresAll()[jid]; if (!c) return reply('لسه محدش كسب ولا خسر، ابدأ لعبة بـ .العاب'); const l = Object.values(c).sort((x, y) => y.w - x.w); return reply('النتيجة:\n' + l.map((p, i) => (i + 1) + '. ' + p.name + ' : كسب ' + p.w + ' وخسر ' + p.l).join('\n')); }
-    case 'games': return reply('العابي: .لعبة (خمن الرقم) .لغز .مسابقة .فك (رتب الحروف) .خيرني .تحدي .عشرين (انا مفكر في حاجة) .نتيجة .وقف');
+    case 'games': return reply('العابي: .اكس او (إكس أو) .لعبة (خمن الرقم) .لغز .مسابقة .فك (رتب الحروف) .خيرني .تحدي .عشرين (انا مفكر في حاجة) .نتيجة .وقف');
     case 'img': {
       if (!arg) return reply('اكتب وصف الصورة، مثلاً: .صورة قطة في الفضاء');
       await reply(pick(['ثواني وهجيبهالك','بجهزها دلوقتي','استنى شوية وهتوصلك']));
@@ -605,7 +642,7 @@ async function handle(sock, m) {
 async function selftest() {
   const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
   const sent = []; const pres = [];
-  const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async (j, p) => { pres.push({ p: j === undefined ? '' : p, at: Date.now() }); },
+  const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async (p) => { pres.push({ p, at: Date.now() }); },
     sendMessage: async (j, c) => { sent.push({ ...c, at: Date.now() }); return {}; } };
   const jid = 'selftest@s.whatsapp.net'; let n = 0;
   const mk = (message, extra = {}) => ({ key: { remoteJid: jid, id: 'ST' + (++n), fromMe: false, ...extra }, message });
@@ -625,6 +662,7 @@ async function selftest() {
   await run(FFMPEG, ['-y', '-i', png, '-c:v', 'libwebp', webp]);
   const fixW = fs.readFileSync(webp), fixP = fs.readFileSync(png);
   dl = async (m) => (m.message.stickerMessage ? fixW : fixP);
+  globalThis.noAuto = true;
   await ensureBuiltin();
   out('== BUILD == name=' + BOT_NAME + ' | models: ' + GEM_MODELS.join(', ') + ' then groq gpt-oss-120b');
   out('gemini key present: ' + !!(process.env.GEMINI_KEY || fs.existsSync('gemini_key')));
@@ -661,19 +699,22 @@ async function selftest() {
   out('stickers sent inside conversation so far: ' + all.filter(c => c.sticker).length + ' of ' + all.length + ' outputs');
   const stkN0 = stk().length;
   sent.length = 0; await handle(sock, mk({ stickerMessage: { mimetype: 'image/webp' } })); await settle(15000);
-  out('receive sticker -> ' + show(sent) + ' | saved ' + stkN0 + ' -> ' + stk().length + ' tag=' + stk().slice(-1)[0]?.tag);
+  out('receive sticker (must never talk about saving) -> ' + show(sent) + ' | saved ' + stkN0 + ' -> ' + stk().length + ' tag=' + stk().slice(-1)[0]?.tag);
   sent.length = 0; await handle(sock, mk({ imageMessage: { mimetype: 'image/png' } })); await settle(15000);
   let imgN = 0; try { imgN = fs.readdirSync(imgDir).length; } catch {}
   out('receive image -> ' + show(sent) + ' | images ' + imgBefore.length + ' -> ' + imgN);
   await rec('S', '.استيكراتي');
   sent.length = 0; await handle(sock, txt('.استيكر ضحك')); await sleep(3500); out('.استيكر ضحك -> ' + show(sent));
-  sent.length = 0; await handle(sock, txt('.رابط https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/PNG_transparency_demonstration_1.png/280px-PNG_transparency_demonstration_1.png')); await sleep(5000); out('.رابط -> ' + show(sent));
+  sent.length = 0; await handle(sock, txt('.رابط https://httpbin.org/image/png')); await sleep(5000); out('.رابط -> ' + show(sent));
   sent.length = 0; await handle(sock, txt('.صورة قطة بتلعب في الفضاء')); for (let i = 0; i < 30 && !sent.some(c => c.image); i++) await sleep(3000); out('.صورة generated -> ' + show(sent));
   let tally = { sticker: 0, react: 0, text: 0 };
   for (let i = 0; i < 8; i++) { mood.delete(jid); sent.length = 0; await handle(sock, txt(pick(['هههههه', 'تمام ماشي', 'شكرا ليك']))); await sleep(2500); const c = sent[0]; if (c) tally[c.sticker ? 'sticker' : c.react ? 'react' : 'text']++; await settle(14000); }
   out('mood messages x8 first output -> ' + JSON.stringify(tally));
   out('== GAMES ==');
   mood.delete(jid);
+  await rec('XO', '.اكس او');
+  for (let k = 0; k < 6 && gstate.get(jid)?.type === 'xo'; k++) { const b = gstate.get(jid).b; const free = b.map((v, i) => v ? -1 : i + 1).filter(i => i > 0); const cell = free.includes(5) ? 5 : free[0]; await rec('XO', String(cell)); }
+  out('XO final state live=' + !!gstate.get(jid)); gstate.delete(jid);
   await rec('G', '.لعبة'); const g = gstate.get(jid); out('number game state live: ' + !!g + (g ? ' target set' : ''));
   if (g) { const n0 = g.n; await rec('G', String(n0 < 50 ? n0 + 20 : n0 - 20)); await rec('G', String(n0 < 50 ? n0 + 3 : n0 - 3)); await rec('G', String(n0)); }
   await rec('G', '.مسابقة'); const tg = gstate.get(jid); if (tg) { await rec('G', 'اجابة غلط'); await rec('G', tg.a[0]); }
