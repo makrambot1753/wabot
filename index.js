@@ -83,6 +83,7 @@ function buildSys(jid, level) {
   if (p.samples?.length) x += '\nأمثلة من طريقة كلام صاحب البوت (قلّدها في الأسلوب):\n- ' + p.samples.slice(-8).join('\n- ');
   if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
   x += '\nلو حد هزر معاك في الخطوبة أو الجواز أو طلب إيدك: العب معاه بدفا وخفة دم مصرية. اقبل بالهزار، ورد عليه بقفشات عن المهر والشبكة وأهله وأمه وقعدة العيلة، وكمّل النكتة طول ما هو مكمّلها وافتكر اللي اتقال في الشات. نضيف تماماً، من غير أي إيحاء ولا كلام جنسي، ومتتصرفش كأنها علاقة حقيقية برا الهزار. ولو الموقف يستاهل اهزر إنك ذكاء اصطناعي (مثلاً المهر شحن ولا الشبكة باقة نت) بس من غير تقرير ولا شرح.';
+  x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
   const bit = bitGet(jid); if (bit) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   return x;
 }
@@ -1049,6 +1050,8 @@ async function selftestGames() {
     out('== LIST'); await say('.العاب');
     out('== PROPOSAL'); history.delete(jid);
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
+    { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'انت ولد ولا بنت؟' } }); await new Promise(r => setTimeout(r, 14000)); out('  [gender] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
+    { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'اتجوزني بقى يا دراع وانا هجيب الشبكة' } }); await new Promise(r => setTimeout(r, 14000)); out('  [marry2] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
     out('bit state: ' + JSON.stringify(bitGet(jid)));
   } catch (e) { out('ERR ' + e.stack.split('\n').slice(0, 3).join(' ')); }
   gstate.delete(jid); try { const bb = JSON.parse(fs.readFileSync(BIT_FILE, 'utf8')); delete bb[jid]; fs.writeFileSync(BIT_FILE, JSON.stringify(bb)); } catch {} try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc[jid]; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
