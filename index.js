@@ -42,7 +42,7 @@ function scheduleBackup() {
   }, 30000);
 }
 if (process.env.PORT) {
-  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
+  http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-'); if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : u.searchParams.get('only') === 'games' ? selftestGames() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
 }
 
@@ -82,7 +82,18 @@ function buildSys(jid, level) {
   if (p.phrases?.length) x += '\nعبارات بيحب صاحب البوت تستخدمها (استخدمها بشكل طبيعي ومش كل مرة):\n- ' + p.phrases.join('\n- ');
   if (p.samples?.length) x += '\nأمثلة من طريقة كلام صاحب البوت (قلّدها في الأسلوب):\n- ' + p.samples.slice(-8).join('\n- ');
   if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
+  x += '\nلو حد هزر معاك في الخطوبة أو الجواز أو طلب إيدك: العب معاه بدفا وخفة دم مصرية. اقبل بالهزار، ورد عليه بقفشات عن المهر والشبكة وأهله وأمه وقعدة العيلة، وكمّل النكتة طول ما هو مكمّلها وافتكر اللي اتقال في الشات. نضيف تماماً، من غير أي إيحاء ولا كلام جنسي، ومتتصرفش كأنها علاقة حقيقية برا الهزار. ولو الموقف يستاهل اهزر إنك ذكاء اصطناعي (مثلاً المهر شحن ولا الشبكة باقة نت) بس من غير تقرير ولا شرح.';
+  const bit = bitGet(jid); if (bit) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   return x;
+}
+const BIT_FILE = path.join('stickers', 'bits.json');
+const BIT_RE = /خطوب|خطيب|جواز|اتجوز|تتجوز|اتجوزي|عروس|عريس|مهر|شبك[هة]|كتب الكتاب|اتقدملك|اتقدم لك|ايدك|إيدك|نتجوز/;
+function bitGet(j) { try { return JSON.parse(fs.readFileSync(BIT_FILE, 'utf8'))[j] || null; } catch { return null; } }
+function bitNote(j, text) {
+  if (!j || !BIT_RE.test(String(text))) return;
+  let a = {}; try { a = JSON.parse(fs.readFileSync(BIT_FILE, 'utf8')); } catch {}
+  const b = a[j] || { n: 0 }; b.n++; b.last = String(text).replace(/\s+/g, ' ').slice(0, 60); b.at = Date.now(); a[j] = b;
+  try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(BIT_FILE, JSON.stringify(a)); scheduleBackup(); } catch {}
 }
 const lastReply = new Map();
 const history = new Map();
@@ -128,6 +139,7 @@ async function aiOnce(prompt, key, level = 0, media = null) {
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
     return r.json();
   };
+  bitNote(key, prompt);
   const sysFor = (extra) => buildSys(key, level) + '\n\nالمرة دي: ' + pick(LENS) + '.' + (rec.length ? '\nردودك الأخيرة في الشات ده (ممنوع تكرر كلامها ولا بدايتها ولا شكلها، قول حاجة مختلفة خالص):\n- ' + rec.slice(-8).join('\n- ') : '') + (scoreLine(key) ? '\nسكور الألعاب بينكم: ' + scoreLine(key) + ' (اذكره لو الكلام جاب سيرة ألعاب)' : '') + (gstate.get(key) ? '\nفي لعبة شغالة دلوقتي بس الرسالة دي برا اللعبة، رد عادي.' : '') + (extra ? '\n' + extra : '');
   const histMsgs = () => [...(key ? hist(key) : []), { role: 'user', content: prompt }];
   const done = (t, model) => { lastModelUsed = model; if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', String(t).replace(/\[\[[^\]]*\]\]/g, '').trim() || '[بعت ستيكر]'); const r = recent.get(key) || []; r.push(String(t).replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120)); while (r.length > 12) r.shift(); recent.set(key, r); } return t; };
@@ -186,7 +198,7 @@ function run(cmd, args) {
 const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشنني في الجروبات)
 .سؤال <كلامك> : اسأل الذكاء الاصطناعي (أو .ai)
 .نكتة : نكتة مصرية
-.العاب : قايمة الألعاب (لعبة، لغز، مسابقة، فك، خيرني، تحدي، عشرين)
+.العاب : قايمة الألعاب (حجر، تخمين، مثل، مين، سلسلة، اسالني، معلومات، لعبة، لغز، مسابقة، فك، خيرني، تحدي، عشرين)
 .نتيجة : السكور
 .وقف : وقف اللعبة
 .اغنية <اسم الأغنية> : تحميل أغنية
@@ -202,7 +214,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'بصوت': 'speak', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'بصوت': 'speak', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'حجر': 'rps', 'حجرة': 'rps', 'حجره': 'rps', 'تخمين': 'hang', 'مثل': 'proverb', 'امثال': 'proverb', 'أمثال': 'proverb', 'مين': 'who', 'سلسلة': 'chain', 'سلسله': 'chain', 'اسالني': 'aki', 'اسألني': 'aki', 'معلومات': 'tr', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -323,6 +335,7 @@ async function gameEnd(sock, jid, m, win, extra = '') {
 }
 async function startGame(sock, jid, m, type, arg = '') {
   const g = { type, at: Date.now() };
+  if (NEWG[type]) return NEWG[type](sock, jid, m, g);
   if (type === 'num') { g.n = 1 + Math.floor(Math.random() * 100); g.tries = 0; g.max = 7; gstate.set(jid, g); return gsay(sock, jid, m, pick(['فكرت في رقم من 1 لـ 100. معاك 7 محاولات. ابعت أي رقم', 'اخترت رقم بين 1 و100. تقدر تكسبني في 7 محاولات؟ ابعت رقم', 'رقم بين 1 و100 في دماغي. 7 محاولات بس، ابدأ'])); }
   if (type === 'riddle') { const r = pick(RIDDLES); g.q = r[0]; g.a = r[1]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, r[0] + '\n(معاك 3 محاولات، أو قول سيبك)'); }
   if (type === 'trivia') { const r = pick(TRIVIA); g.q = r[0]; g.a = r[1]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, pick(['سؤال ثقافة عامة: ', 'جاوب لو تعرف: ', 'مسابقة: ']) + r[0]); }
@@ -368,6 +381,114 @@ async function xoMove(sock, jid, m, g, n) {
   await gsay(sock, jid, m, pick(['لعبت في ' + (bm + 1), 'أنا في ' + (bm + 1), 'دوري، حطيت في ' + (bm + 1)]) + '\n' + xoBoard(b) + '\nدورك');
   return true;
 }
+// ===== NEW GAMES =====
+const AN = (s) => nrm(s).replace(/ /g, '');
+const nc = (c) => nrm(c).replace(/ /g, '');
+const HANG = ['مدرسة', 'كمبيوتر', 'شجرة', 'مستشفى', 'جامعة', 'طيارة', 'حديقة', 'موبايل', 'سيارة', 'مكتبة', 'قهوة', 'صحراء', 'بطيخ', 'سمكة', 'كورة', 'شمعة', 'مطعم', 'مفتاح', 'تلفزيون', 'ثلاجة', 'برتقال', 'عصفور', 'قطار', 'مسرح', 'هندسة', 'طبيب', 'كتاب', 'شباك', 'سرير', 'ساعة', 'فلاح', 'اهرامات', 'بحيرة', 'دراجة', 'مطار', 'شاطئ'];
+const PROVERBS = [['القرد في عين أمه', 'غزال'], ['اللي ملوش كبير', 'يشتري له كبير'], ['الباب اللي يجيلك منه الريح', 'سده واستريح'], ['العيار اللي ميصيبش', 'يدوش'], ['اللي يخاف من العفريت', 'يطلع له'], ['إيد واحدة', 'ما تصقفش'], ['اللي اختشوا', 'ماتوا'], ['أطعم الفم', 'تستحي العين'], ['الحي', 'أبقى من الميت'], ['الجار', 'قبل الدار'], ['ما كل مرة', 'تسلم الجرة'], ['اللي إيده في الميه', 'مش زي اللي إيده في النار'], ['العصفور اللي في الإيد', 'أحسن من عشرة على الشجرة'], ['كل تأخيرة', 'فيها خيرة'], ['الطيور على أشكالها', 'تقع'], ['ضل راجل', 'ولا ضل حيطة'], ['اتمسكن', 'لما تتمكن'], ['قطع الأعناق', 'ولا قطع الأرزاق'], ['مصائب قوم', 'عند قوم فوائد'], ['العين', 'ما تعلاش عن الحاجب'], ['اللي يعيش', 'ياما يشوف'], ['الصبر', 'مفتاح الفرج']];
+const WHO = [['محمد صلاح', ['صلاح', 'محمد صلاح'], ['مصري واتولد في نجريج في الغربية', 'لعب في روما وبعدين ليفربول', 'لقبه الملك المصري وبيجيب أهداف كتير']], ['أم كلثوم', ['ام كلثوم', 'كوكب الشرق'], ['ست مصرية صوتها دخل التاريخ', 'اتقال عليها كوكب الشرق', 'كانت بتغني حفلات طويلة أول خميس من كل شهر']], ['نجيب محفوظ', ['محفوظ', 'نجيب محفوظ'], ['كاتب مصري', 'واخد جايزة نوبل في الأدب سنة 1988', 'كتب الثلاثية وزقاق المدق']], ['أحمد زويل', ['زويل'], ['عالم مصري اتولد في دمنهور', 'اشتغل في أمريكا في الكيمياء', 'واخد نوبل في الكيمياء سنة 1999']], ['عبد الحليم حافظ', ['عبد الحليم', 'حليم', 'العندليب'], ['مطرب مصري من الشرقية', 'اتقال عليه العندليب الأسمر', 'غنى سواح وعلى حسب وداد']], ['عادل إمام', ['عادل امام', 'الزعيم'], ['ممثل مصري كبير', 'لقبه الزعيم', 'عمل مسرحية مدرسة المشاغبين وفيلم الإرهاب والكباب']], ['ليونيل ميسي', ['ميسي'], ['لاعب أرجنتيني', 'لعب سنين في برشلونة', 'كسب كاس العالم 2022 مع الأرجنتين']], ['كريستيانو رونالدو', ['رونالدو', 'كريستيانو'], ['لاعب برتغالي', 'لعب في مانشستر يونايتد وريال مدريد', 'رقمه المشهور 7 واحتفاله المعروف']], ['أنور السادات', ['السادات'], ['رئيس مصري', 'قاد حرب أكتوبر 73', 'وقع اتفاقية كامب ديفيد']], ['جمال عبد الناصر', ['عبد الناصر', 'ناصر'], ['رئيس مصري بعد ثورة 1952', 'أمم قناة السويس', 'حصلت الوحدة مع سوريا في عهده']], ['طه حسين', ['طه حسين', 'عميد الادب العربي'], ['أديب مصري كفيف', 'اتقال عليه عميد الأدب العربي', 'كتب كتاب الأيام']], ['مجدي يعقوب', ['يعقوب'], ['دكتور مصري مشهور في العالم', 'جراح قلب في بريطانيا', 'عنده مركز لعلاج القلب في أسوان']], ['إيلون ماسك', ['ماسك', 'ايلون'], ['رجل أعمال أمريكي من أصل جنوب إفريقي', 'صاحب شركة تيسلا', 'بيبني صواريخ سبيس إكس']], ['ستيف جوبز', ['جوبز'], ['مؤسس شركة كبيرة', 'عمل الآيفون', 'شعار شركته تفاحة مقضومة']], ['ألبرت أينشتاين', ['اينشتاين', 'انشتاين'], ['عالم فيزياء ألماني', 'صاحب النظرية النسبية', 'شعره منكوش ومشهور بالمعادلة E=mc2']]];
+const CHAIN_W = ['كتاب', 'باب', 'بيت', 'تفاح', 'حصان', 'نجمة', 'قمر', 'رمان', 'نهر', 'ريح', 'حليب', 'بحر', 'رمل', 'لبن', 'نخلة', 'ورد', 'دجاج', 'جمل', 'لمون', 'نور', 'رغيف', 'فول', 'لوز', 'زيت', 'تمر', 'ريشة', 'هدية', 'يمام', 'مطر', 'ربيع', 'عصير', 'ورقة', 'قلم', 'مفتاح', 'حمام', 'ميزان', 'نسر', 'رز', 'زهرة', 'عنب', 'بطيخ', 'خبز', 'زيتون', 'نمر', 'رعد', 'دفتر', 'راديو', 'وطن', 'نوم', 'مدرسة', 'ساعة', 'عسل', 'لعبة', 'بسكوت', 'تلفزيون', 'ناي', 'يد', 'دم', 'ماء'];
+const RPS = { r: 'حجر', p: 'ورقة', s: 'مقص' };
+const rpsBeats = { r: 's', s: 'p', p: 'r' };
+const shufArr = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const hangView = (g) => g.orig.map((c, i) => g.guess.has(g.norm[i]) ? c : '_').join(' ');
+const NEWM = {};
+const NEWG = {
+  async rps(sock, jid, m, g) { g.u = 0; g.b = 0; g.rd = 0; gstate.set(jid, g); return gsay(sock, jid, m, pick(['حجر ورقة مقص، الأحسن من 3. ابعت اختيارك: حجر ولا ورقة ولا مقص', 'يلا نلعب حجرة ورقة مقص، اللي ياخد جولتين يكسب. اختار']));},
+  async hang(sock, jid, m, g) { g.a = pick(HANG); g.orig = [...g.a]; g.norm = g.orig.map(nc); g.guess = new Set(); g.miss = 0; g.max = 6; gstate.set(jid, g); return gsay(sock, jid, m, 'خمّن الكلمة حرف حرف، معاك 6 غلطات. الكلمة ' + g.orig.length + ' حروف\n' + hangView(g)); },
+  async proverb(sock, jid, m, g) { g.order = shufArr(PROVERBS).slice(0, 5); g.i = 0; g.score = 0; g.tries = 0; g.a = g.order[0][1]; gstate.set(jid, g); return gsay(sock, jid, m, 'أكمل المثل، 5 أمثال. الأول:\n' + g.order[0][0] + ' ...'); },
+  async who(sock, jid, m, g) { g.p = pick(WHO); g.ci = 0; g.a = g.p[0]; gstate.set(jid, g); return gsay(sock, jid, m, 'مين ده؟ تلميح 1: ' + g.p[2][0] + '\n(اكتب اسمه، وكل غلطة هديك تلميح جديد)'); },
+  async chain(sock, jid, m, g) { g.used = new Set(); g.n = 0; g.strikes = 0; g.last = ''; gstate.set(jid, g); const w = pick(CHAIN_W.filter(x => x.length > 2)); g.used.add(AN(w)); g.last = AN(w); return gsay(sock, jid, m, 'سلسلة الكلمات: آخر حرف في الكلمة بيبدأ بيه اللي بعدها. أنا ببدأ بـ "' + w + '". كلمتك لازم تبدأ بحرف "' + chainEnd(w) + '"'); },
+  async aki(sock, jid, m, g) { g.hist = []; g.qn = 0; g.guesses = 0; gstate.set(jid, g); const q1 = await akiNext(g); g.cur = q1; return gsay(sock, jid, m, 'فكر في حاجة أو شخص أو حيوان أو مكان، ومتقوليش. أنا هسألك أسئلة وإنت جاوب بـ ايوه أو لا أو ممكن\nأول سؤال: ' + q1); },
+  async tr(sock, jid, m, g) { g.order = shufArr(TRIVIA).slice(0, 5); g.i = 0; g.score = 0; g.tries = 0; g.a = g.order[0][1]; gstate.set(jid, g); return gsay(sock, jid, m, 'تحدي المعلومات: 5 أسئلة وأحسب لك السكور. السؤال 1: ' + g.order[0][0]); },
+};
+function chainEnd(w) { const a = [...AN(w)]; return a[a.length - 1]; }
+async function akiNext(g) {
+  const tr = g.hist.map(([q, a], i) => (i + 1) + '. ' + q + ' -> ' + a).join('\n') || '(لسه مفيش)';
+  const must = g.qn >= 14 ? ' لازم تخمّن دلوقتي.' : '';
+  const r = await gai('انت بتلعب لعبة عشرين سؤال بالمقلوب: صاحبك مفكر في حاجة (شخص أو حيوان أو شيء أو مكان) وانت بتسأله أسئلة جوابها ايوه ولا لا عشان تخمنها. اكتب سطر واحد بس بالمصري: إما سؤال قصير جوابه ايوه ولا لا ومش اتسأل قبل كده، أو تخمين بصيغة: خمّنت: <الاسم>. ابدأ بأسئلة عامة (حي؟ شخص؟ مصري؟ حاجة بنستخدمها؟) وبعدين ضيّق. من غير ايموجي ومن غير شرح.' + must, 'الأسئلة والإجابات لحد دلوقتي:\n' + tr);
+  return noEmoji((r || 'هل هو حاجة بنستخدمها كل يوم؟').split('\n')[0]).slice(0, 140);
+}
+const trKey = (t) => AN(t);
+const matchAns = (t, answers) => { const tt = nrm(t); const tk = tt.split(' '); return answers.some(a => { const an = nrm(a); const at = an.split(' '); return tt === an || tt.includes(an) || (at.length > 1 && at.filter(x => tk.includes(x)).length >= Math.ceil(at.length * 0.7)); }); };
+NEWM.rps = async (sock, jid, m, g, text, t) => {
+  const mv = /حجر|حجره|صخر/.test(t) ? 'r' : /ورق/.test(t) ? 'p' : /مقص/.test(t) ? 's' : null;
+  if (!mv) { if (t.split(' ').length <= 3) { await gsay(sock, jid, m, 'حجر ولا ورقة ولا مقص؟'); return true; } return false; }
+  const bm = pick(['r', 'p', 's']); const line = 'أنت: ' + RPS[mv] + ' | أنا: ' + RPS[bm];
+  if (bm === mv) { await gsay(sock, jid, m, line + '\nتعادل، نعيد الجولة'); return true; }
+  g.rd++; if (rpsBeats[mv] === bm) g.u++; else g.b++;
+  const sc = '\nالنتيجة: أنت ' + g.u + ' وأنا ' + g.b;
+  if (g.u >= 2 || g.b >= 2) { const win = g.u >= 2; const e = await gameEnd(sock, jid, m, win, line + (rpsBeats[mv] === bm ? '\nالجولة ليك' : '\nالجولة ليا') + sc + '\n' + (win ? pick(['كسبتني بالتلاتة، برافو عليك', 'مبروك، المرة دي ليك']) : pick(['كسبت المرة دي، الأحسن من 3 كانت معايا', 'ليا المرة دي، ناوي على التار؟']))); await gsay(sock, jid, m, e); return true; }
+  await gsay(sock, jid, m, line + (rpsBeats[mv] === bm ? '\nالجولة ليك' : '\nالجولة ليا') + sc + '\nكمل'); return true;
+};
+NEWM.hang = async (sock, jid, m, g, text, t) => {
+  const w = t.replace(/ /g, ''); if (!w || t.split(' ').length > 1 || !/[\u0600-\u06FF]/.test(w)) return false;
+  if (w.length === 1) {
+    if (g.guess.has(w)) { await gsay(sock, jid, m, 'الحرف ده قلته قبل كده'); return true; }
+    g.guess.add(w);
+    if (!g.norm.includes(w)) g.miss++;
+  } else if (w.length < 3) { return false; } else if (w === AN(g.a)) { g.norm.forEach(c => g.guess.add(c)); } else g.miss++;
+  const done = g.norm.every(c => g.guess.has(c));
+  if (done) { const e = await gameEnd(sock, jid, m, true, 'الكلمة ' + g.a + '، عملتها'); await gsay(sock, jid, m, e); return true; }
+  if (g.miss >= g.max) { const e = await gameEnd(sock, jid, m, false, 'خلصت المحاولات. الكلمة كانت ' + g.a); await gsay(sock, jid, m, e); return true; }
+  const wrong = [...g.guess].filter(c => !g.norm.includes(c));
+  await gsay(sock, jid, m, (w.length === 1 && g.norm.includes(w) ? pick(['حرف صح', 'ايوه موجود', 'تمام']) : pick(['لا مفيش', 'غلط المرة دي', 'مش موجود'])) + '\n' + hangView(g) + (wrong.length ? '\nالغلط: ' + wrong.join(' ') : '') + '\nفاضلك ' + (g.max - g.miss)); return true;
+};
+async function roundNext(sock, jid, m, g, ok, reveal, label, fmt) {
+  if (ok) g.score++;
+  g.i++; g.tries = 0;
+  if (g.i >= g.order.length) { const win = g.score >= 3; const e = await gameEnd(sock, jid, m, win, reveal + '\nخلصنا. سكورك ' + g.score + ' من ' + g.order.length + '. ' + (win ? pick(['ممتاز', 'شاطر والله']) : pick(['المرة الجاية أحسن', 'قريب، نعيد؟']))); await gsay(sock, jid, m, e); return true; }
+  g.a = g.order[g.i][1]; await gsay(sock, jid, m, reveal + '\n' + label + ' ' + (g.i + 1) + ': ' + fmt(g.order[g.i]) + '\n(سكورك ' + g.score + ')'); return true;
+}
+NEWM.proverb = async (sock, jid, m, g, text, t) => {
+  const sec = g.order[g.i][1]; const ok = matchAns(t, [sec]); g.tries++;
+  if (ok) return roundNext(sock, jid, m, g, true, pick(['صح', 'ايوه كده', 'بالظبط']) + ': ' + g.order[g.i][0] + ' ' + sec, 'المثل', x => x[0] + ' ...');
+  if (g.tries >= 2) return roundNext(sock, jid, m, g, false, 'كان: ' + g.order[g.i][0] + ' ' + sec, 'المثل', x => x[0] + ' ...');
+  await gsay(sock, jid, m, 'قرّبت بس لا. جرب تاني، تلميح: بيبدأ بـ ' + [...sec][0]); return true;
+};
+NEWM.tr = async (sock, jid, m, g, text, t) => {
+  const ans = g.order[g.i][1]; const ok = matchAns(t, ans); g.tries++;
+  if (ok) return roundNext(sock, jid, m, g, true, pick(['صح', 'ايوه', 'بالظبط']), 'السؤال', x => x[0]);
+  if (g.tries >= 2) return roundNext(sock, jid, m, g, false, 'الإجابة كانت ' + ans[0], 'السؤال', x => x[0]);
+  await gsay(sock, jid, m, 'مش دي، جرب تاني'); return true;
+};
+NEWM.who = async (sock, jid, m, g, text, t) => {
+  if (t.split(' ').length > 5) return false;
+  const ok = matchAns(t, [g.p[0], ...g.p[1]]);
+  if (ok) { const e = await gameEnd(sock, jid, m, true, 'ايوه هو ' + g.p[0] + '، من التلميح ' + (g.ci + 1)); await gsay(sock, jid, m, e); return true; }
+  g.ci++;
+  if (g.ci >= 3) { const e = await gameEnd(sock, jid, m, false, 'خلصت التلميحات. كان ' + g.p[0]); await gsay(sock, jid, m, e); return true; }
+  await gsay(sock, jid, m, pick(['لا مش هو', 'مش هو، خد تلميح تاني']) + '\nتلميح ' + (g.ci + 1) + ': ' + g.p[2][g.ci]); return true;
+};
+NEWM.chain = async (sock, jid, m, g, text, t) => {
+  const w = t.replace(/ /g, ''); if (!w || t.split(' ').length > 2 || !/[\u0600-\u06FF]/.test(w)) return false;
+  const need = chainEnd(g.last);
+  const fail = async (why) => { g.strikes++; if (g.strikes >= 3) { const e = await gameEnd(sock, jid, m, g.n >= 3, 'خلصت فرصك. وصلنا ' + g.n + ' كلمة'); await gsay(sock, jid, m, e); return true; } await gsay(sock, jid, m, why + ' (فرصة ' + g.strikes + ' من 3)'); return true; };
+  if (w[0] !== need) return fail('الكلمة لازم تبدأ بحرف "' + need + '"');
+  if (g.used.has(w)) return fail('الكلمة دي اتقالت');
+  g.used.add(w); g.n++;
+  const e2 = chainEnd(w); let bw = null;
+  const r = await gai('انت بتلعب سلسلة كلمات بالعربي. رد بكلمة عربية واحدة بس (اسم معروف) تبدأ بحرف "' + e2 + '" ومش من: ' + [...g.used].join('، ') + '. الكلمة بس.', 'كلمة صاحبك: ' + w);
+  const c = r && AN(r.split(/\s+/)[0]); if (c && c[0] === e2 && !g.used.has(c) && c.length > 1) bw = r.split(/\s+/)[0].replace(/[^\u0600-\u06FF]/g, '');
+  if (!bw) bw = (CHAIN_W.find(x => AN(x)[0] === e2 && !g.used.has(AN(x))) || null);
+  if (!bw) { const e = await gameEnd(sock, jid, m, true, 'مش جايلي كلمة تبدأ بـ ' + e2 + '، كسبتني! وصلنا ' + g.n + ' كلمة'); await gsay(sock, jid, m, e); return true; }
+  g.used.add(AN(bw)); g.last = AN(bw);
+  await gsay(sock, jid, m, bw + '\nدورك، بحرف "' + chainEnd(bw) + '"'); return true;
+};
+NEWM.aki = async (sock, jid, m, g, text, t) => {
+  const yes = /^(ايوه|ايوة|اه|أه|نعم|اجل|صح|ايوا|تمام|yes)/.test(t), no = /^(لا|لأ|لاء|مش|لا خالص|no)/.test(t), maybe = /(ممكن|مش عارف|يمكن|احيانا|نص)/.test(t);
+  if (!yes && !no && !maybe) { if (t.split(' ').length <= 3) { await gsay(sock, jid, m, 'ايوه ولا لا ولا ممكن؟'); return true; } return false; }
+  const last = g.cur || ''; const ans = yes ? 'ايوه' : no ? 'لا' : 'ممكن';
+  if (/^خمن/.test(nrm(last).replace(/^ /, '')) && g.pend) {
+    if (yes) { const e = await gameEnd(sock, jid, m, false, 'يلا كسبتك! عرفتها في ' + g.qn + ' سؤال'); await gsay(sock, jid, m, e); return true; }
+    g.hist.push(['خمنت ' + g.pend + ' وطلعت غلط', 'لا']); g.guesses++; g.pend = null;
+  } else g.hist.push([last, ans]);
+  g.qn++;
+  if (g.qn >= 20 || g.guesses >= 4) { const e = await gameEnd(sock, jid, m, true, 'غلبتني! كنت مش عارف. كسبت'); await gsay(sock, jid, m, e); return true; }
+  const nx = await akiNext(g); g.cur = nx; const gm = nx.match(/^خمّ?نت\s*:?\s*(.+)$/); if (gm) { g.pend = gm[1].trim(); g.cur = 'خمنت ' + g.pend; await gsay(sock, jid, m, 'أنا شايف إنه ' + g.pend + '، صح؟'); return true; }
+  await gsay(sock, jid, m, nx + ' (' + (g.qn + 1) + '/20)'); return true;
+};
+
 const STOPRE = /^(سيبك|وقف|كفاية|مش عايز|استسلمت|خلاص انا استسلمت|مش هلعب)/;
 async function gameMove(sock, jid, m, text) {
   const g = gstate.get(jid); if (!g) return false;
@@ -380,6 +501,7 @@ async function gameMove(sock, jid, m, text) {
     return gsay(sock, jid, m, pick(['ماشي، نلعب وقت تاني', 'براحتك، مفيش مشكلة', 'تمام، نكمل في وقت تاني']) + rev), true;
   }
   const moves = pushHist(jid, 'user', text), [who, name] = whoOf(m);
+  if (NEWM[g.type]) return NEWM[g.type](sock, jid, m, g, text, t);
   if (g.type === 'xo') { const d = (text.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).match(/\d/) || [])[0]; if (d === undefined) return false; return xoMove(sock, jid, m, g, parseInt(d)); }
   if (g.type === 'num') {
     const d = (text.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).match(/\d+/) || [])[0];
@@ -799,13 +921,13 @@ async function handle(sock, m) {
     case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
-    case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
+    case 'rps': case 'hang': case 'proverb': case 'who': case 'chain': case 'aki': case 'tr': case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
     case 'game': return startGame(sock, jid, m, 'num');
     case 'answer': { const g = gstate.get(jid); if (!g) return reply('مفيش لعبة شغالة، اكتب .العاب'); return gameMove(sock, jid, m, 'سيبك'); }
     case 'guess': { if (!gstate.get(jid)) return reply('ابدأ لعبة الأول بـ .لعبة'); return gameMove(sock, jid, m, arg); }
     case 'stop': { if (!gstate.get(jid)) return reply('مفيش لعبة شغالة أصلاً'); return gameMove(sock, jid, m, 'سيبك'); }
     case 'score': { const c = scoresAll()[jid]; if (!c) return reply('لسه محدش كسب ولا خسر، ابدأ لعبة بـ .العاب'); const l = Object.values(c).sort((x, y) => y.w - x.w); return reply('النتيجة:\n' + l.map((p, i) => (i + 1) + '. ' + p.name + ' : كسب ' + p.w + ' وخسر ' + p.l).join('\n')); }
-    case 'games': return reply('العابي: .اكس او (إكس أو) .لعبة (خمن الرقم) .لغز .مسابقة .فك (رتب الحروف) .خيرني .تحدي .عشرين (انا مفكر في حاجة) .نتيجة .وقف');
+    case 'games': return reply('العابي:\n.حجر : حجرة ورقة مقص (الأحسن من 3)\n.تخمين : خمّن الكلمة حرف حرف\n.مثل : أكمل المثل\n.مين : مين ده (3 تلميحات)\n.سلسلة : سلسلة الكلمات\n.اسالني : فكر في حاجة وأنا أخمنها\n.معلومات : تحدي المعلومات (5 أسئلة)\n.اكس او .لعبة (خمن الرقم) .لغز .مسابقة .فك .خيرني .تحدي .عشرين (انت اللي تسألني)\n.نتيجة : السكور  .وقف : وقف اللعبة');
     case 'img': {
       if (!arg) return reply('اكتب وصف الصورة، مثلاً: .صورة قطة في الفضاء');
       await reply(pick(['ثواني وهجيبهالك','بجهزها دلوقتي','استنى شوية وهتوصلك']));
@@ -903,6 +1025,34 @@ async function selftestVoice() {
   }
   for (const ow of [true]) { try { const o = await ttsOgg('ازيك يا هندسة، النهاردة هنذاكر حاجة حلوة سوا.', undefined, ow); out('TTS owner=' + ow + ' engine=' + globalThis.lastTts + ' ' + o.length + 'B'); } catch (e) { out('TTS owner=' + ow + ' FAIL ' + e.message); } }
   out('VOICE DONE'); history.delete(jid); mood.delete(jid);
+}
+async function selftestGames() {
+  const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
+  const sent = []; const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async () => {}, sendMessage: async (j, c) => { sent.push(c); return {}; } };
+  const jid = 'selftestg@s.whatsapp.net'; let n = 0; globalThis.noAuto = true;
+  const say = async (t) => { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 400)); const txt = sent.filter(c => c.text).map(c => c.text).join(' / '); out('  [' + t + '] -> ' + (txt || '(none)').replace(/\n/g, ' | ')); return txt; };
+  const sc0 = fs.existsSync(SCORE_FILE) ? fs.readFileSync(SCORE_FILE, 'utf8') : null;
+  try {
+    out('== RPS'); history.delete(jid); await say('.حجر');
+    for (let k = 0; k < 8 && gstate.get(jid)?.type === 'rps'; k++) await say(pick(['حجر', 'ورقة', 'مقص']));
+    out('rps ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== HANGMAN'); await say('.تخمين'); const hg = gstate.get(jid); out('word len ' + (hg && hg.a.length));
+    if (hg) { const letters = [...new Set(hg.norm)]; for (const c of letters) { if (gstate.get(jid)?.type !== 'hang') break; if (letters.indexOf(c) === 0) await say('ظ'); await say(c); } }
+    out('hang ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== PROVERB'); await say('.مثل');
+    for (let k = 0; k < 8 && gstate.get(jid)?.type === 'proverb'; k++) { const g = gstate.get(jid); await say(k === 1 ? 'مش عارف والله' : g.a); }
+    out('proverb ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== WHO'); await say('.مين'); const wg = gstate.get(jid); await say('مش عارف'); await say(wg ? wg.p[1][0] : 'x'); out('who ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== CHAIN'); await say('.سلسلة'); const cg = gstate.get(jid); const need = cg && chainEnd(cg.last); const w1 = CHAIN_W.find(x => AN(x)[0] === need && !cg.used.has(AN(x))); await say(w1 || 'x'); await say('كلمة'); await say('.وقف'); out('chain ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== AKI'); await say('.اسالني'); for (const a of ['ايوه', 'لا', 'ممكن', 'ايوه']) await say(a); await say('.وقف'); out('aki ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== TRIVIA'); await say('.معلومات'); for (let k = 0; k < 12 && gstate.get(jid)?.type === 'tr'; k++) { const g = gstate.get(jid); await say(k % 2 ? 'x' : g.a[0]); } out('tr ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
+    out('== LIST'); await say('.العاب');
+    out('== PROPOSAL'); history.delete(jid);
+    for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
+    out('bit state: ' + JSON.stringify(bitGet(jid)));
+  } catch (e) { out('ERR ' + e.stack.split('\n').slice(0, 3).join(' ')); }
+  gstate.delete(jid); try { const bb = JSON.parse(fs.readFileSync(BIT_FILE, 'utf8')); delete bb[jid]; fs.writeFileSync(BIT_FILE, JSON.stringify(bb)); } catch {} try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc[jid]; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
+  history.delete(jid); mood.delete(jid); out('GAMES DONE');
 }
 async function selftest() {
   const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
