@@ -230,10 +230,10 @@ async function keepSticker(sock, m, inner) {
 }
 const MOODS = [[/ه{3,}|😂|🤣|نكت|يضحك/, ['ضحك']], [/شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|عظيم|👍|❤/, ['موافقة', 'حب']], [/غبي|هبل|يا عم|بتهزر|اخرس/, ['دهشة']]];
 function stickerFor(text, wantTag, strict) {
-  const l = stk(); if (!l.length) return null;
+  const l = stk().filter(x => x.sender !== 'builtin'); if (!l.length) return null;
   const tags = wantTag ? [wantTag] : (MOODS.find(([re]) => re.test(text))?.[1] || []);
   let pool = l.filter(x => tags.includes(x.tag) || (wantTag && !strict && String(l.indexOf(x) + 1) === String(wantTag)));
-  if (!pool.length) pool = l.filter(x => x.sender === 'builtin' || x.tag === 'عام'); if (!pool.length) pool = l;
+  if (!pool.length) pool = l;
   return pick(pool);
 }
 
@@ -489,17 +489,12 @@ async function personaCmd(sock, jid, m, cmd, arg) {
   }
 }
 const BUILTIN_STK = [['1f602', 'ضحك'], ['1f923', 'ضحك'], ['2764', 'حب'], ['1f60d', 'حب'], ['1f44d', 'موافقة'], ['1f44c', 'موافقة'], ['1f914', 'تفكير'], ['1f622', 'حزن'], ['1f620', 'زعل'], ['1f624', 'زعل'], ['1f62e', 'دهشة'], ['1f917', 'حضن'], ['1f634', 'نوم'], ['1f525', 'نار'], ['1f44f', 'تصفيق'], ['1f64f', 'دعاء']];
-async function ensureBuiltin() {
+async function ensureBuiltin() { // no generated stickers: purge any built-in ones left from earlier builds
   fs.mkdirSync(STK_DIR, { recursive: true });
-  for (const [code, tag] of BUILTIN_STK) {
-    const id = 'b_' + code; const l = stk(); if (l.some(x => x.id === id) && fs.existsSync(path.join(STK_DIR, id + '.webp'))) continue;
-    try {
-      const r = await fetch('https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/' + code + '.png', { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(r.status);
-      const w = await toSticker(Buffer.from(await r.arrayBuffer())); fs.writeFileSync(path.join(STK_DIR, id + '.webp'), w);
-      const l2 = stk().filter(x => x.id !== id); l2.push({ id, sender: 'builtin', tag, at: new Date().toISOString() }); saveStk(l2);
-    } catch (e) { console.error('builtin sticker', code, e.message); }
-  }
-  console.log('BUILTIN STICKERS', stk().filter(x => x.sender === 'builtin').length); scheduleBackup();
+  const l = stk(); const gone = l.filter(x => x.sender === 'builtin');
+  for (const x of gone) fs.rmSync(path.join(STK_DIR, x.id + '.webp'), { force: true });
+  if (gone.length) { saveStk(l.filter(x => x.sender !== 'builtin')); scheduleBackup(); }
+  console.log('PURGED BUILTIN STICKERS', gone.length, 'pool now', stk().length);
 }
 // admin page
 function adminPage(p, msg) {
@@ -708,7 +703,7 @@ async function selftest() {
   out('recovery: heat now ' + heatOf(jid, 0).heat.toFixed(1));
   mood.delete(jid);
   out('== STICKERS ==');
-  const bs = stk().filter(x => x.sender === 'builtin'); out('built-in tagged stickers: ' + bs.length + ' tags=' + [...new Set(bs.map(x => x.tag))].join(','));
+  out('generated/built-in stickers in pool (must be 0): ' + stk().filter(x => x.sender === 'builtin').length + ' | saved pool size: ' + stk().length);
   out('stickers sent inside conversation so far: ' + all.filter(c => c.sticker).length + ' of ' + all.length + ' outputs');
   const stkN0 = stk().length;
   sent.length = 0; await handle(sock, mk({ stickerMessage: { mimetype: 'image/webp' } })); await settle(15000);
@@ -716,9 +711,9 @@ async function selftest() {
   sent.length = 0; await handle(sock, mk({ imageMessage: { mimetype: 'image/png' } })); await settle(15000);
   let imgN = 0; try { imgN = fs.readdirSync(imgDir).length; } catch {}
   out('receive image -> ' + show(sent) + ' | images ' + imgBefore.length + ' -> ' + imgN);
-  { const shot = fs.readFileSync('fixtures/shot.png'); const real = fs.readFileSync(path.join(STK_DIR, bs[0].id + '.webp'));
+  { const shot = fs.readFileSync('fixtures/shot.png'); const realE = stk().filter(x => x.sender !== 'selftest')[0]; const real = realE ? fs.readFileSync(path.join(STK_DIR, realE.id + '.webp')) : fixW;
     dl = async () => shot; mood.delete(jid); sent.length = 0; await handle(sock, mk({ imageMessage: { mimetype: 'image/png' } })); await settle(40000); out('VISION screenshot with text (Meeting moved to 5 PM, Room B12) -> ' + show(sent));
-    dl = async () => real; mood.delete(jid); sent.length = 0; await handle(sock, mk({ stickerMessage: { mimetype: 'image/webp' } })); await settle(40000); out('VISION built-in sticker (' + bs[0].tag + ') -> ' + show(sent));
+    dl = async () => real; mood.delete(jid); sent.length = 0; await handle(sock, mk({ stickerMessage: { mimetype: 'image/webp' } })); await settle(40000); out('VISION saved sticker -> ' + show(sent));
     dl = async (m) => (m.message.stickerMessage ? fixW : fixP); }
   await rec('S', '.استيكراتي');
   sent.length = 0; await handle(sock, txt('.استيكر ضحك')); await sleep(3500); out('.استيكر ضحك -> ' + show(sent));
