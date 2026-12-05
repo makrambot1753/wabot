@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'crypto';
 import { PDFDocument } from 'pdf-lib';
 import * as LK from './lookup.js';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import * as B from '@whiskeysockets/baileys';
 const makeWASocket = B.default?.default || B.default || B.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage, Browsers } = B.useMultiFileAuthState ? B : B.default;
@@ -190,6 +191,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .اغنية <اسم الأغنية> : تحميل أغنية
 .صورة <وصف> : بيعملك صورة بالذكاء الاصطناعي
 .ستيكر : ابعت أو رد على صورة بالأمر ده وهتتحول ستيكر
+.بصوت <موضوع> : اشرحلك بفويس بصوتي (أو اكتب اشرح بصوت)
 .صوت : ابعت فيديو وبعده .صوت (أو رد عليه) وهرجعلك ستيكر بصوت
 .فويس : نفس الفكرة بس برجعلك صوت الفيديو فويس نوت
 .استيكراتي : الاستيكرات اللي محتفظ بيها
@@ -199,7 +201,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'بصوت': 'speak', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -498,12 +500,12 @@ async function describeMedia(buf, mime) {
 const lastStudy = new Map();
 const STUDY_RE = /اشرح|شرح|ذاكر|مذاكر|محاضر|درس|لخص|لخّص|تلخيص|ترجم|ترجمة|المهم|احفظ|يتحفظ|نقط|سلايد|الملف|الكتاب/;
 const STUDY_SYS = 'انت صاحب مذاكرة ذكي بتتكلم بالعامية المصرية. اقرا المحتوى المرفق كويس (كل الصفحات اللي اتبعتتلك). لو النص بلغة تانية ترجمه للعربي في دماغك واشرحه بالعامية. لو الطلب شرح درس: قول الموضوع في جملة، بعدها النقط المهمة بالترتيب (1، 2، 3) كل نقطة سطر أو اتنين، وبعدها "اللي يتحفظ:" وفيه الحاجات اللي لازم تتحفظ بس. فقرات قصيرة، من غير نجوم ولا عناوين ماركداون ولا مقدمة. لو الطلب سؤال محدد جاوبه من الملف مباشرة. متقولش "الملف بيقول" كتير ومتوصفش الشكل. لو في حاجة مش واضحة قول كده بصراحة.';
-async function studyCall(parts, question) {
+async function studyCall(parts, question, sysText = STUDY_SYS, maxTok = 2200) {
   let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   if (!gk) return '';
   for (const model of ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash-lite']) {
     try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ systemInstruction: { parts: [{ text: STUDY_SYS }] }, contents: [{ role: 'user', parts: [...parts, { text: question }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 2200 } }), signal: AbortSignal.timeout(90000) });
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sysText }] }, contents: [{ role: 'user', parts: [...parts, { text: question }] }], generationConfig: { temperature: 0.4, maxOutputTokens: maxTok } }), signal: AbortSignal.timeout(90000) });
       if (!r.ok) throw new Error(model + ' ' + r.status);
       const j = await r.json(); const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
       if (t) { console.log('STUDY', model, t.length); return t; }
@@ -555,6 +557,34 @@ async function lookupCtx(body) {
   } catch (e) { console.error('lookup fail', e.message); }
   return '';
 }
+
+const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية زي ما الواحد بيشرح لصاحبه. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول ومتقولش مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 120 لـ 200 كلمة بالكتير، حتى لو الموضوع كبير اختار الأهم.';
+const cleanSpoken = (t) => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#`>~|\[\]{}]/g, ' ').replace(/^\s*(\d+|[-•])[.)]?\s+/gm, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s*\n+\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
+async function ttsOgg(text, voice = 'ar-EG-SalmaNeural') {
+  const tts = new MsEdgeTTS(); await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+  const { audioStream } = tts.toStream(text); const ch = [];
+  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('tts timeout')), 40000); audioStream.on('data', c => ch.push(c)); audioStream.on('error', rej); audioStream.on('close', () => { clearTimeout(to); res(); }); });
+  const mp3 = Buffer.concat(ch); if (mp3.length < 2000) throw new Error('tts empty');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-')); const i = path.join(d, 'in.mp3'), o = path.join(d, 'o.ogg');
+  try { fs.writeFileSync(i, mp3); await run(FFMPEG, ['-y', '-i', i, '-t', '120', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); return fs.readFileSync(o); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
+async function voiceExplain(sock, jid, m, question, range) {
+  const st = lastStudy.get(jid); const fresh = st && Date.now() - st.at < (st.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
+  let parts = [];
+  if (fresh && STUDY_RE.test(question + ' شرح')) {
+    if (st.kind === 'pdf') { const c = await pdfChunk(st.buf, range?.[0], range?.[1]); parts = [{ inlineData: { mimeType: 'application/pdf', data: c.buf.toString('base64') } }]; }
+    else parts = [{ inlineData: { mimeType: st.mime, data: st.buf.toString('base64') } }];
+  }
+  const raw = await studyCall(parts, 'طلب صاحبك: ' + question, SPOKEN_SYS, 900);
+  const txt = cleanSpoken(raw).slice(0, 1400);
+  if (!txt) return sock.sendMessage(jid, { text: 'مش قادر أركز دلوقتي، ابعتلي تاني كمان شوية' }, { quoted: m });
+  try {
+    await sock.sendPresenceUpdate('recording', jid).catch(() => {});
+    const ogg = await ttsOgg(txt); console.log('VOICE-EXPLAIN chars', txt.length, 'bytes', ogg.length);
+    await sleep(800); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+  } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, txt); }
+}
+const VOICE_ASK = /بصوت|بالصوت|بصوتك|فويس|سجل/;
 async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
   if (level >= 1) st.wasHot = true;
@@ -687,6 +717,7 @@ async function handle(sock, m) {
   } else if (inner.audioMessage && !isGroup) {
     let tx = ''; try { const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); tx = await transcribeAudio(buf, inner.audioMessage.mimetype); } catch (e) { console.error('audio err', e.message); }
     pushHist(jid, 'user', '[بعت فويس]');
+    if (tx && VOICE_ASK.test(tx) && /اشرح|شرح|لخص|قولي|احكي|فهمني|وضح|ذاكر/.test(tx)) { console.log('VOICE ask (voice note)'); return voiceExplain(sock, jid, m, tx, parseRange(tx)); }
     return enqueue(sock, jid, m, tx ? '(فويس نوت، ده اللي اتقال فيه) ' + tx : '[بعتلك فويس مش واضح، اطلب منه يعيده بلطف]', jid);
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
     if (inner.videoMessage) lastVideo.set(jid, { key: m.key, message: m.message, at: Date.now() });
@@ -720,6 +751,7 @@ async function handle(sock, m) {
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
+  if (!isGroup && !hasPrefix && !curMedia && /بصوت|بالصوت|بصوتك/.test(body) && /اشرح|شرح|لخص|قولي|احكيلي|ذاكر|فهمني|وضحلي|وضح/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت/g, ''), parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
     const ls = lastStudy.get(jid); const fresh = ls && Date.now() - ls.at < (ls.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
     if (ls && fresh && STUDY_RE.test(body) && body.length < 220) { console.log('STUDY follow-up', ls.kind); return studyRun(sock, jid, m, ls, 'طلب صاحبك: ' + body + '. لو طلب شرح درس اشرحه: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(body)); }
@@ -769,6 +801,10 @@ async function handle(sock, m) {
       const r = await fetch('https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=768&height=768&nologo=true', { signal: AbortSignal.timeout(90000) });
       if (!r.ok) return reply('معرفتش أعمل الصورة، جرب وصف تاني.');
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()), caption: arg }, { quoted: m });
+    }
+    case 'speak': {
+      if (!arg && !lastStudy.get(jid)) return reply('قولي تشرحلك إيه بصوتي، مثلاً: .بصوت اشرحلي البناء الضوئي');
+      return voiceExplain(sock, jid, m, arg || 'اشرح الدرس', parseRange(arg));
     }
     case 'study': {
       const q = ctx?.quotedMessage; let st = lastStudy.get(jid);
