@@ -188,7 +188,8 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .اغنية <اسم الأغنية> : تحميل أغنية
 .صورة <وصف> : بيعملك صورة بالذكاء الاصطناعي
 .ستيكر : ابعت أو رد على صورة بالأمر ده وهتتحول ستيكر
-.صوت : ابعت فيديو وبعده .صوت (أو رد عليه بالأمر) وهرجعلك صوته فويس
+.صوت : ابعت فيديو وبعده .صوت (أو رد عليه) وهرجعلك ستيكر بصوت
+.فويس : نفس الفكرة بس برجعلك صوت الفيديو فويس نوت
 .استيكراتي : الاستيكرات اللي محتفظ بيها
 .استيكر <وسم أو رقم> : ببعتلك استيكر محفوظ
 .وسم <كلمة> : بتحط وسم على آخر استيكر اتحفظ
@@ -196,7 +197,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidaudio', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -690,7 +691,7 @@ async function handle(sock, m) {
       if (!r.ok) return reply('معرفتش أعمل الصورة، جرب وصف تاني.');
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()), caption: arg }, { quoted: m });
     }
-    case 'vidaudio': {
+    case 'vidaudio': case 'vidvoice': {
       const q = ctx?.quotedMessage; const lv = lastVideo.get(jid);
       const src = inner.videoMessage ? m : (q?.videoMessage ? { key: m.key, message: q } : (lv && Date.now() - lv.at < 6 * 3600 * 1000 ? lv : null));
       if (!src) return reply('ابعتلي فيديو الأول وبعده .صوت، أو رد على الفيديو بـ .صوت');
@@ -700,7 +701,14 @@ async function handle(sock, m) {
       const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
       const d = fs.mkdtempSync(path.join(os.tmpdir(), 'va-')); const i = path.join(d, 'in'), o = path.join(d, 'o.ogg');
       try {
-        fs.writeFileSync(i, buf);
+        fs.writeFileSync(i, buf); fs.writeFileSync(i + '.mp4', buf);
+        if (cmd === 'vidaudio') {
+          try {
+            const { sendSoundSticker } = await import('wa-sound-sticker');
+            await sendSoundSticker(sock, jid, { filePath: i + '.mp4', useVideoAudio: true, fit: 'cover', packName: 'الدراع اليمين', publisher: 'bot', maxDurationSec: 10, baileys: B.proto ? B : B.default });
+            console.log('SOUNDSTICKER sent', buf.length); return;
+          } catch (e) { console.error('soundsticker err, falling back to voice note', String(e.message).slice(0, 200)); }
+        }
         await run(FFMPEG, ['-y', '-i', i, '-vn', '-t', '600', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'voip', o]);
         const out = fs.readFileSync(o); console.log('VIDAUDIO', buf.length, '->', out.length);
         return sock.sendMessage(jid, { audio: out, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
