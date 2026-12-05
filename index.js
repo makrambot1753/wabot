@@ -59,7 +59,7 @@ const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاح�
 5. ممنوع: الحشو، "اتفضل"، "كيف أساعدك"، "لو احتجت حاجة قولي"، النصايح المحفوظة، اعتذارات مبالغ فيها، كلام الشركات، وتكرار كلامك القديم.
 6. لو مش فاهم قصده اسأله سؤال قصير واحد.
 9. الايموجي: في رسالة من كل تلاتة تقريباً بس، ايموجي واحد في آخر السطر أو بدل كلمة، على حسب إحساس الجملة دي بالذات. مش في كل رسالة، ومش حيطة ايموجي، ومتكررش نفس الايموجي ورا بعض.
-8. الرسالة ممكن تيجي معاها صورة أو ستيكر وانت شايفها فعلاً. لو فيها كلام مكتوب (screenshot أو ستيكر عليه نص) اعتبر النص ده كأن الشخص كتبه ليك وجاوب عليه مباشرة كأنه كلمك، من غير ما تقول شايف صورة مكتوب فيها أو توصفها. لو مفيهاش كلام، رد طبيعي على اللي بتعبر عنه (ستيكر مناسب [[ستيكر:وسم]] أو جملة قصيرة) من غير وصف. لو الرسالة [بعتلك فويس] قول بطبيعية إنك مش بتسمع فويسات واطلب يكتب. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
+8. الرسالة ممكن تيجي معاها صورة أو ستيكر وانت شايفها فعلاً. لو فيها كلام مكتوب (screenshot أو ستيكر عليه نص) اعتبر النص ده كأن الشخص كتبه ليك وجاوب عليه مباشرة كأنه كلمك، من غير ما تقول شايف صورة مكتوب فيها أو توصفها. لو مفيهاش كلام، رد طبيعي على اللي بتعبر عنه (ستيكر مناسب [[ستيكر:وسم]] أو جملة قصيرة) من غير وصف. لو الرسالة فيها (فويس نوت، ده اللي اتقال فيه) فالكلام بعدها هو اللي قاله بصوته، جاوب عليه عادي كأنه كتبه. ممنوع تماماً تتكلم عن حفظ أو تخزين أي حاجة، وممنوع تقول وصلني أو خدته أو اتحفظ.\n7. الستيكرات: ممكن تبعت ستيكر كجزء من كلامك، مش كل مرة (في جو الهزار أو الود تقريباً مرة من كل تلات ردود). اكتبه في آخر ردك بالشكل [[ستيكر:ضحك]] أو بس [[ستيكر:ضحك]] لوحده لو الموقف يستاهل. الوسوم: ضحك، حب، موافقة، تفكير، حزن، زعل، دهشة، حضن، نوم، نار، تصفيق، دعاء.`;
 const MOOD_DIR = [
   '',
   'الشخص بعت رسايل كتير ورا بعض وبدأت تتضايق شوية. ردك دلوقتي أقصر وأنشف وأقل حنية من العادة، من غير ما تكون وحش.',
@@ -456,6 +456,37 @@ async function typeAndSend(sock, jid, m, getText, quoted = true) {
   await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   return text;
 }
+
+
+async function transcribeAudio(buf, mime) {
+  let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
+  if (!gk) return '';
+  const q = 'ده فويس نوت واتساب بالعامية المصرية غالباً. اكتب اللي اتقال فيه حرفياً زي ما اتقال. لو مش واضح كله اكتب الفكرة العامة بإيجاز. اكتب الكلام بس من غير أي مقدمة.';
+  for (const model of ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash-lite']) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: q }, { inlineData: { mimeType: (mime || 'audio/ogg').split(';')[0], data: buf.toString('base64') } }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 600 } }), signal: AbortSignal.timeout(30000) });
+      if (!r.ok) throw new Error(model + ' ' + r.status);
+      const j = await r.json(); const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+      if (t) { console.log('VOICE', model, JSON.stringify(t.slice(0, 120))); return t; }
+    } catch (e) { console.error('voice fail', e.message); }
+  }
+  return '';
+}
+const lastMedia = new Map();
+async function describeMedia(buf, mime) {
+  let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
+  if (!gk) return '';
+  const q = 'انت عيون. اقرا الصورة دي كويس جداً. 1) لو فيها أي كلام مكتوب (عربي أو إنجليزي، حتى لو خط يد أو روشتة أو ستيكر عليه نص) انسخه حرفياً كله. 2) بعدها في سطر واحد قصير قول الصورة إيه بالظبط (شخص/أكل/حيوان/مكان/شاشة/ورقة...) من غير تخمين لو مش واضح. الصيغة: نص: ... | الصورة: ...';
+  for (const model of ['gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: q }, { inlineData: { mimeType: mime, data: buf.toString('base64') } }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 500 } }), signal: AbortSignal.timeout(25000) });
+      if (!r.ok) throw new Error(model + ' ' + r.status);
+      const j = await r.json(); const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+      if (t) { console.log('VISION', model, JSON.stringify(t.slice(0, 160))); return t; }
+    } catch (e) { console.error('vision fail', e.message); }
+  }
+  return '';
+}
 async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
   if (level >= 1) st.wasHot = true;
@@ -466,6 +497,10 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   }
   st.sinceReply = 0;
   let out = '';
+  const FOLLOW = /صور|الصوره|ستيكر|اقرا|اقرأ|شوف|بص|دي |ده |دا |ودا|ايه ده|اي ده|مين ده|مكتوب|فيها|تاني/;
+  const lm = lastMedia.get(jid);
+  if (!media && lm && Date.now() - lm.at < 8 * 60 * 1000 && FOLLOW.test(text)) { media = lm.media; text += '\n[لسه بيسأل عن نفس الصورة/الاستيكر اللي بعته قبل كده: ' + lm.desc + ']'; }
+  else if (media) { const d = await describeMedia(media.buf, media.mime); if (d) { lastMedia.set(jid, { media, desc: d, at: Date.now() }); text += '\n[اللي في المرفق فعلاً (للفهم بس، متقولش إنك شايف صورة ومتوصفهاش): ' + d + ']'; } else lastMedia.set(jid, { media, desc: 'مش واضحة', at: Date.now() }); }
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
@@ -541,7 +576,7 @@ async function handle(sock, m) {
   const isGroup = jid.endsWith('@g.us');
   const msg = m.message;
   if (!msg) return;
-  const inner = msg.ephemeralMessage?.message || msg;
+  let inner = msg.ephemeralMessage?.message || msg; inner = inner.viewOnceMessage?.message || inner.viewOnceMessageV2?.message || inner.documentWithCaptionMessage?.message || inner;
   m._owner = await checkOwner(sock, m);
   console.log('KEY', JSON.stringify({ rj: m.key.remoteJid, rjAlt: m.key.remoteJidAlt, p: m.key.participant, pAlt: m.key.participantAlt, spn: m.senderPn, name: m.pushName }), 'owner=' + m._owner);
   let curMedia = null;
@@ -566,9 +601,13 @@ async function handle(sock, m) {
       if (!isGroup) { return enqueue(sock, jid, m, isStk ? '[بعتلك ستيكر]' : '[بعتلك صورة]', jid, curMedia); }
       return;
     }
+  } else if (inner.audioMessage && !isGroup) {
+    let tx = ''; try { const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); tx = await transcribeAudio(buf, inner.audioMessage.mimetype); } catch (e) { console.error('audio err', e.message); }
+    pushHist(jid, 'user', '[بعت فويس]');
+    return enqueue(sock, jid, m, tx ? '(فويس نوت، ده اللي اتقال فيه) ' + tx : '[بعتلك فويس مش واضح، اطلب منه يعيده بلطف]', jid);
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
-    pushHist(jid, 'user', inner.audioMessage ? '[بعت فويس]' : '[بعت ملف أو فيديو]');
-    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) return enqueue(sock, jid, m, inner.audioMessage ? '[بعتلك فويس]' : '[بعتلك فيديو أو ملف]', jid);
+    pushHist(jid, 'user', '[بعت ملف أو فيديو]');
+    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) return enqueue(sock, jid, m, '[بعتلك فيديو أو ملف]', jid);
   }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo;
