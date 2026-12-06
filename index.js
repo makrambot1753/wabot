@@ -706,7 +706,7 @@ async function lookupCtx(body) {
   return '';
 }
 
-const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية شرح كامل ومفصل خطوة بخطوة زي ما الواحد بيشرح لصاحبه مش تلخيص: كل فكرة وكل مصطلح لوحده بالترتيب، مع ليه وازاي ومثال بسيط. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول من غير مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 400 لـ 700 كلمة حسب حجم الموضوع. وانت بتشرح بخفة دم وهزار خفيف بين الجمل بنبرة صاحب مرح من غير ما تضيّع المعلومة.';
+const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية شرح كامل ومفصل خطوة بخطوة زي ما الواحد بيشرح لصاحبه مش تلخيص: كل فكرة وكل مصطلح لوحده بالترتيب، مع ليه وازاي ومثال بسيط. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول من غير مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 400 لـ 700 كلمة حسب حجم الموضوع. وانت بتشرح بخفة دم وهزار خفيف بين الجمل، ولو في مكان طبيعي حط ضحكة أو رد فعل صغير بالشكل ده: {ضحك} أو {ضحكة} أو {تنهيدة} أو {مفاجأة} (مرتين تلاتة في الشرح كله بالكتير) بنبرة صاحب مرح من غير ما تضيّع المعلومة.';
 const cleanSpoken = (t) => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#`>~|\[\]{}]/g, ' ').replace(/^\s*(\d+|[-•])[.)]?\s+/gm, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s*\n+\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
 async function fishOgg(text) {
   const key = process.env.FISH_KEY, vid = process.env.FISH_VOICE; if (!key || !vid) throw new Error('fish off');
@@ -718,7 +718,7 @@ async function fishOgg(text) {
 }
 async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = true) {
   if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); } }
-  globalThis.lastTts = 'edge';
+  globalThis.lastTts = 'edge'; text = String(text).replace(/\[[a-z ]+\]/gi, ' ').replace(/\s{2,}/g, ' ');
   const tts = new MsEdgeTTS(); await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
   const { audioStream } = tts.toStream(text); const ch = [];
   await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('tts timeout')), 90000); audioStream.on('data', c => ch.push(c)); audioStream.on('error', rej); audioStream.on('close', () => { clearTimeout(to); res(); }); });
@@ -734,7 +734,7 @@ async function voiceExplain(sock, jid, m, question, range) {
     else parts = [{ inlineData: { mimeType: st.mime, data: st.buf.toString('base64') } }];
   }
   const raw = await studyCall(parts, 'طلب صاحبك: ' + question, SPOKEN_SYS, 3500);
-  const txt = cleanSpoken(raw).slice(0, 4500);
+  const txt = spokenTagged(raw).slice(0, 4500);
   if (!txt) return sock.sendMessage(jid, { text: 'استنى ثانية وابعتهالي تاني' }, { quoted: m });
   try {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {});
@@ -742,12 +742,14 @@ async function voiceExplain(sock, jid, m, question, range) {
     await sleep(800); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, txt); }
 }
+const VTAGS = { 'ضحك': '[laughing]', 'ضحكة': '[chuckling]', 'تنهيدة': '[sighing]', 'مفاجأة': '[surprised]', 'همهمة': '[hmm]' };
+const spokenTagged = (raw) => { const keep = []; let t = String(raw || '').replace(/\{(ضحك|ضحكة|تنهيدة|مفاجأة|همهمة)\}/g, (_, k) => { keep.push(VTAGS[k]); return ' QQTAG' + (keep.length - 1) + 'QQ '; }); t = cleanSpoken(noEmoji(t.replace(/\[\[[^\]]*\]\]/g, ''))); t = t.replace(/QQTAG(\d+)QQ/g, (_, i) => keep[+i] || '').replace(/\s{2,}/g, ' ').trim(); let n = 0; t = t.replace(/\[[a-z]+\]/g, (x) => ++n <= 3 ? x : ''); return t; };
 const EXPL_RE = /اشرح|شرح|لخص|فهمني|وضح|ذاكر|درس|محاضر|اعرفني|عرفني/;
 const CHAT_RE = /نكت|هزر|هزار|ضحك|اتكلم|دردش|كلمني|احكيلي|قولي|رد|سلم|ابعت|اغني|ضحكني/;
 async function voiceChat(sock, jid, m, text) {
   let t = '';
-  try { t = await ai('(الرد ده هيتقال بصوتك في فويس نوت لصاحبك، فرد كأنك بتكلمه بصوتك: بهزار ولعب وخفة دم ونبرة مرحة، جملتين لتلاتة بس وبحد أقصى 60 كلمة، من غير رموز ولا ايموجي ولا قوايم، ومتشرحش دروس.) صاحبك قال: ' + text, jid, 0, null); } catch (e) { console.error('voicechat ai err', e.message); }
-  t = cleanSpoken(noEmoji(String(t || '').replace(/\[\[[^\]]*\]\]/g, ''))).slice(0, 700);
+  try { t = await ai('(الرد ده هيتقال بصوتك في فويس نوت لصاحبك، فرد كأنك بتكلمه بصوتك: بهزار ولعب وخفة دم ونبرة مرحة، جملتين لتلاتة بس وبحد أقصى 60 كلمة، من غير رموز ولا ايموجي ولا قوايم، ومتشرحش دروس. وزي الناس الحقيقيين، حط ضحكة أو رد فعل صغير في مكانه الطبيعي بالشكل ده بالظبط: {ضحك} أو {ضحكة} أو {تنهيدة} أو {مفاجأة} ، وكمان ممكن تكتب ههههه أو يييه أو اوف جوه الجملة، بس واحد أو اتنين بالكتير ومن غير مبالغة.) صاحبك قال: ' + text, jid, 0, null); } catch (e) { console.error('voicechat ai err', e.message); }
+  t = spokenTagged(t).slice(0, 800);
   if (!t) return enqueue(sock, jid, m, text, jid);
   try {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(t, undefined, true);
