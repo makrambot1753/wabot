@@ -107,7 +107,7 @@ function buildSys(jid, level) {
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
 const GAMEW = /لعب|لعبة|العاب|ألعاب|سكور|نتيجة|كسب|خسر|اكس او|إكس أو|اكس اوه|حجر ورقة|تحدي|مسابقة|لغز|XO/i;
 const STOPW = new Set(['انا','انت','انتي','هو','هي','احنا','على','عن','في','من','مع','ده','دي','دا','ايه','اللي','مش','كان','كانت','بس','كل','حاجة','حاجات','كلام','قال','بتاع','عشان','لو','ولا','او','و','يا','بقى','بقي','لسه','تاني','كويس','جدا','خالص','اوي']);
-const memWords = (t) => String(t || '').split(/[^\u0600-\u06FFa-zA-Z0-9]+/).map(w => nrm(w)).filter(w => w.length > 3 && !STOPW.has(w));
+const memWords = (t) => String(t || '').split(/[^\u0600-\u06FFa-zA-Z0-9]+/).map(w => nrm(w).replace(/^ال/, '')).filter(w => w.length > 3 && !STOPW.has(w));
 function memHit(mem, msg) { const m = new Set(memWords(msg)); if (!m.size) return false; return memWords(mem).some(w => m.has(w)); }
 const memGet = (j) => { try { return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
 function memNote(j, user, bot) {
