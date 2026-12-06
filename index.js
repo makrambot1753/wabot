@@ -771,6 +771,15 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     if (!tag && Math.random() < 0.55) tag = moodTag(text) !== 'عام' ? moodTag(text) : pick(['ضحك', 'حب', 'موافقة', 'نار', 'تصفيق', 'حضن']);
     if (tag && toks(clean).length <= 7 && Math.random() < 0.5) stickerOnly = true;
   }
+  if (clean && !stickerOnly && !String(jid).endsWith('@g.us') && level <= 1 && clean.length >= 18 && clean.length <= 280 && !/https?:|```|[A-Za-z]{6,}|\d{4,}/.test(clean) && !media && ((!st.lastVoice && Math.random() < 0.3) || globalThis.forceVoice)) {
+    try {
+      const sp = cleanSpoken(noEmoji(clean)); if (sp.length >= 12) {
+        await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(sp, undefined, true);
+        await sleep(600 + Math.random() * 900); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+        st.lastVoice = true; console.log('VOICE-REPLY engine', globalThis.lastTts, 'chars', sp.length, 'bytes', ogg.length); clean = '';
+      }
+    } catch (e) { console.error('voice reply err', e.message); }
+  } else st.lastVoice = false;
   if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
   if (tag) { const x = stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
@@ -1077,6 +1086,7 @@ async function selftestGames() {
     out('== GENDER'); for (const [nm, q] of [['منى أحمد', 'ازيك'], ['كريم علي', 'ازيك']]) { history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + nm + ' ' + guessGender(nm) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
     out('== ANGRY'); history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'انت غبي وبوت فاشل وبتتكلم زي الزبالة' } }); await new Promise(r => setTimeout(r, 14000)); out('  [rude] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)'));
     { const j2 = 'selftestb@s.whatsapp.net'; history.delete(j2); for (const [nm, q] of [['كريم علي', 'بحبك يا دراع، اتجوزني'], ['كريم علي', 'انت غبي وفاشل واخرس يا بوت زبالة']]) { sent.length = 0; await handle(sock, { key: { remoteJid: j2, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 15000)); out('  [boy: ' + q.slice(0, 12) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); } mood.delete(j2); history.delete(j2); }
+    out('== VOICE-REPLY'); { const j3 = 'selftestv@s.whatsapp.net'; globalThis.forceVoice = true; history.delete(j3); sent.length = 0; await handle(sock, { key: { remoteJid: j3, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'يا دراع قولي نكتة سريعة بقى' } }); await new Promise(r => setTimeout(r, 25000)); globalThis.forceVoice = false; out('  [voice-reply] -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ptt=' + c.ptt + ' ' + c.audio.length + 'B engine=' + globalThis.lastTts : c.text ? 'TEXT ' + c.text.slice(0, 60) : '?').join(' | ') || '(none)')); history.delete(j3); mood.delete(j3); }
     out('== PROPOSAL'); history.delete(jid);
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
     { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'انت ولد ولا بنت؟' } }); await new Promise(r => setTimeout(r, 14000)); out('  [gender] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
