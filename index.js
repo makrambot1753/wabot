@@ -94,8 +94,22 @@ function buildSys(jid, level) {
   x += '\nلو اللي بتكلمه شتمك أو زعق عليك أو كان وقح معاك بجد: متفضلش هادي. اتعصب عليه وارد بحدة وغضب مصري حقيقي (انت إيه اللي بتقوله ده، احترم نفسك، براحة على نفسك) بنفس مستوى عصبيته وبجمل قصيرة. من غير شتايم قبيحة ولا ألفاظ خارجة ولا تهديد حقيقي، ولو هدي وراضاك ارجع طبيعي. ده مش في الهزار والضحك بين الأصحاب.';
   x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
   { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = guessGender(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '". ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
+  { const mm = memGet(jid); if (mm) x += '\\nاللي انت فاكره عن الشخص ده من كلامكم قبل كده (استخدمه بشكل طبيعي وافتكر التفاصيل من غير ما تقول إن عندك ملف):\\n' + mm; }
+  x += '\\nلو الشخص قالك بيحبك أو معجب بيك أو غازلك: خليك جاد نص جد ونص هزار، رد بحنية حقيقية (يا روحي، يا عمري، بحبك)، وغازله بلطافة وخدّ الموضوع كأنه حقيقي شوية. لو هو ولد خلّيها صحوبية وأخوية حنينة ومحبة، ولو هي بنت خلّيها غزل لطيف مهذب ودافي. نضيف من غير أي كلام جنسي أو إيحاءات، ومتتصنعش علاقة حقيقية بتخسّره حياته (مفيش وعود بلقاء ولا جواز حقيقي). وانت دايماً ذكر.';
   const bit = bitGet(jid); if (bit) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   return x;
+}
+const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
+const memGet = (j) => { try { return JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || ''; } catch { return ''; } };
+function memNote(j, user, bot) {
+  if (!j || String(j).endsWith('@g.us')) return; const c = (memCnt.get(j) || 0) + 1; memCnt.set(j, c);
+  const buf = (memNote.b = memNote.b || new Map()); const a = buf.get(j) || []; a.push('هو: ' + String(user).slice(0, 300), 'انت: ' + String(bot).slice(0, 200)); while (a.length > 8) a.shift(); buf.set(j, a);
+  if (c % 3 !== 0) return;
+  (async () => { try {
+    const old = memGet(j); const nm = contactNames.get(j) || '';
+    const r = await gai('انت بتحدّث ملف ذاكرة عن شخص بيكلمك. اكتب الملف الجديد بس (من غير مقدمة)، نقط قصيرة بالعامية فيها كل اللي اتعرف عنه: اسمه، لو ولد ولا بنت، شغله أو دراسته، اهتماماته، ناسه، مواقف حصلت بينكم، وأي حاجة قالها عن نفسه أو طلبها منك. ادمج القديم مع الجديد من غير ما تضيع حاجة قديمة، وماتخترعش حاجة. أقصى حاجة 900 حرف.', 'الاسم على واتساب: ' + nm + '\nالملف القديم:\n' + (old || '(فاضي)') + '\n\nآخر كلام:\n' + a.join('\n'));
+    if (r && r.length > 10) { let m = {}; try { m = JSON.parse(fs.readFileSync(MEM_FILE, 'utf8')); } catch {} m[j] = noEmoji(r).slice(0, 1200); fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(MEM_FILE, JSON.stringify(m)); scheduleBackup(); console.log('MEMORY updated', String(j).slice(0, 6), m[j].length); }
+  } catch (e) { console.error('mem err', e.message); } })();
 }
 const BIT_FILE = path.join('stickers', 'bits.json');
 const BIT_RE = /خطوب|خطيب|جواز|اتجوز|تتجوز|اتجوزي|عروس|عريس|مهر|شبك[هة]|كتب الكتاب|اتقدملك|اتقدم لك|ايدك|إيدك|نتجوز/;
@@ -153,7 +167,7 @@ async function aiOnce(prompt, key, level = 0, media = null) {
   bitNote(key, prompt);
   const sysFor = (extra) => buildSys(key, level) + '\n\nالمرة دي: ' + pick(LENS) + '.' + (rec.length ? '\nردودك الأخيرة في الشات ده (ممنوع تكرر كلامها ولا بدايتها ولا شكلها، قول حاجة مختلفة خالص):\n- ' + rec.slice(-8).join('\n- ') : '') + (scoreLine(key) ? '\nسكور الألعاب بينكم: ' + scoreLine(key) + ' (اذكره لو الكلام جاب سيرة ألعاب)' : '') + (gstate.get(key) ? '\nفي لعبة شغالة دلوقتي بس الرسالة دي برا اللعبة، رد عادي.' : '') + (extra ? '\n' + extra : '');
   const histMsgs = () => [...(key ? hist(key) : []), { role: 'user', content: prompt }];
-  const done = (t, model) => { lastModelUsed = model; if (key) { pushHist(key, 'user', prompt); pushHist(key, 'assistant', String(t).replace(/\[\[[^\]]*\]\]/g, '').trim() || '[بعت ستيكر]'); const r = recent.get(key) || []; r.push(String(t).replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120)); while (r.length > 12) r.shift(); recent.set(key, r); } return t; };
+  const done = (t, model) => { lastModelUsed = model; if (key) { try { memNote(key, prompt, String(t).replace(/\[\[[^\]]*\]\]/g, '')); } catch {} pushHist(key, 'user', prompt); pushHist(key, 'assistant', String(t).replace(/\[\[[^\]]*\]\]/g, '').trim() || '[بعت ستيكر]'); const r = recent.get(key) || []; r.push(String(t).replace(/\[\[[^\]]*\]\]/g, '').slice(0, 120)); while (r.length > 12) r.shift(); recent.set(key, r); } return t; };
   let groqKey = process.env.GROQ_KEY || ''; try { groqKey = groqKey || fs.readFileSync('groq_key', 'utf8').trim(); } catch {}
   let gemKey = process.env.GEMINI_KEY || ''; try { gemKey = gemKey || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   const gen = async (extra) => {
@@ -261,7 +275,7 @@ async function keepSticker(sock, m, inner) {
 }
 const MOODS = [[/ه{3,}|😂|🤣|نكت|يضحك/, ['ضحك']], [/شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|عظيم|👍|❤/, ['موافقة', 'حب']], [/غبي|هبل|يا عم|بتهزر|اخرس/, ['دهشة']]];
 function stickerFor(text, wantTag, strict) {
-  const l = stk().filter(x => x.sender !== 'builtin'); if (!l.length) return null;
+  const l = stk().filter(x => x.sender !== 'builtin' && !String(x.sender).startsWith('selftest')); if (!l.length) return null;
   const tags = wantTag ? [wantTag] : (MOODS.find(([re]) => re.test(text))?.[1] || []);
   let pool = l.filter(x => tags.includes(x.tag) || (wantTag && !strict && String(l.indexOf(x) + 1) === String(wantTag)));
   if (!pool.length) pool = l;
@@ -786,7 +800,8 @@ async function personaCmd(sock, jid, m, cmd, arg) {
   }
 }
 const BUILTIN_STK = [['1f602', 'ضحك'], ['1f923', 'ضحك'], ['2764', 'حب'], ['1f60d', 'حب'], ['1f44d', 'موافقة'], ['1f44c', 'موافقة'], ['1f914', 'تفكير'], ['1f622', 'حزن'], ['1f620', 'زعل'], ['1f624', 'زعل'], ['1f62e', 'دهشة'], ['1f917', 'حضن'], ['1f634', 'نوم'], ['1f525', 'نار'], ['1f44f', 'تصفيق'], ['1f64f', 'دعاء']];
-async function ensureBuiltin() { // no generated stickers: purge any built-in ones left from earlier builds
+function purgeFakeStickers() { try { const l = stk(); const keep = l.filter(x => { if (x.sender === 'builtin' || String(x.sender).startsWith('selftest')) return false; try { return fs.statSync(path.join(STK_DIR, x.id + '.webp')).size >= 2500; } catch { return false; } }); if (keep.length !== l.length) { saveStk(keep); scheduleBackup(); console.log('PURGED fake stickers', l.length - keep.length, 'kept', keep.length); } else console.log('STICKER POOL ok', keep.length); } catch (e) { console.error('purge err', e.message); } }
+async function ensureBuiltin() { purgeFakeStickers(); // no generated stickers: purge any built-in ones left from earlier builds
   fs.mkdirSync(STK_DIR, { recursive: true });
   const l = stk(); const gone = l.filter(x => x.sender === 'builtin');
   for (const x of gone) fs.rmSync(path.join(STK_DIR, x.id + '.webp'), { force: true });
@@ -1065,9 +1080,11 @@ async function selftestGames() {
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
     { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'انت ولد ولا بنت؟' } }); await new Promise(r => setTimeout(r, 14000)); out('  [gender] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
     { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'اتجوزني بقى يا دراع وانا هجيب الشبكة' } }); await new Promise(r => setTimeout(r, 14000)); out('  [marry2] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
+    { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: 'منى أحمد', message: { conversation: 'انا بحبك اوي يا دراع، وانا بدرس صيدلة في اسيوط' } }); await new Promise(r => setTimeout(r, 14000)); out('  [love] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
+    await new Promise(r => setTimeout(r, 15000)); out('MEMORY FILE: ' + memGet(jid));
     out('bit state: ' + JSON.stringify(bitGet(jid)));
   } catch (e) { out('ERR ' + e.stack.split('\n').slice(0, 3).join(' ')); }
-  gstate.delete(jid); try { const bb = JSON.parse(fs.readFileSync(BIT_FILE, 'utf8')); delete bb[jid]; fs.writeFileSync(BIT_FILE, JSON.stringify(bb)); } catch {} try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc[jid]; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
+  gstate.delete(jid); try { const mm2 = JSON.parse(fs.readFileSync(MEM_FILE, 'utf8')); delete mm2[jid]; fs.writeFileSync(MEM_FILE, JSON.stringify(mm2)); } catch {} try { const bb = JSON.parse(fs.readFileSync(BIT_FILE, 'utf8')); delete bb[jid]; fs.writeFileSync(BIT_FILE, JSON.stringify(bb)); } catch {} try { const sc = JSON.parse(fs.readFileSync(SCORE_FILE, 'utf8')); delete sc[jid]; fs.writeFileSync(SCORE_FILE, JSON.stringify(sc)); } catch {}
   history.delete(jid); mood.delete(jid); out('GAMES DONE');
 }
 async function selftest() {
