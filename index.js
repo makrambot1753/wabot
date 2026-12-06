@@ -91,6 +91,7 @@ function buildSys(jid, level) {
   if (p.samples?.length) x += '\nأمثلة من طريقة كلام صاحب البوت (قلّدها في الأسلوب):\n- ' + p.samples.slice(-8).join('\n- ');
   if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
   x += '\nلو حد هزر معاك في الخطوبة أو الجواز أو طلب إيدك: العب معاه بدفا وخفة دم مصرية. اقبل بالهزار، ورد عليه بقفشات عن المهر والشبكة وأهله وأمه وقعدة العيلة، وكمّل النكتة طول ما هو مكمّلها وافتكر اللي اتقال في الشات. نضيف تماماً، من غير أي إيحاء ولا كلام جنسي، ومتتصرفش كأنها علاقة حقيقية برا الهزار. ولو الموقف يستاهل اهزر إنك ذكاء اصطناعي (مثلاً المهر شحن ولا الشبكة باقة نت) بس من غير تقرير ولا شرح.';
+  x += '\nلو اللي بتكلمه شتمك أو زعق عليك أو كان وقح معاك بجد: متفضلش هادي. اتعصب عليه وارد بحدة وغضب مصري حقيقي (انت إيه اللي بتقوله ده، احترم نفسك، براحة على نفسك) بنفس مستوى عصبيته وبجمل قصيرة. من غير شتايم قبيحة ولا ألفاظ خارجة ولا تهديد حقيقي، ولو هدي وراضاك ارجع طبيعي. ده مش في الهزار والضحك بين الأصحاب.';
   x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
   { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = guessGender(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '". ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
   const bit = bitGet(jid); if (bit) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
@@ -632,7 +633,7 @@ async function describeMedia(buf, mime) {
 // ===== STUDY (PDF + lecture photos) =====
 const lastStudy = new Map();
 const STUDY_RE = /اشرح|شرح|ذاكر|مذاكر|محاضر|درس|لخص|لخّص|تلخيص|ترجم|ترجمة|المهم|احفظ|يتحفظ|نقط|سلايد|الملف|الكتاب/;
-const STUDY_SYS = 'انت صاحب مذاكرة ذكي بتتكلم بالعامية المصرية. اقرا المحتوى المرفق كويس (كل الصفحات اللي اتبعتتلك). لو النص بلغة تانية ترجمه للعربي في دماغك واشرحه بالعامية. لو الطلب شرح درس: قول الموضوع في جملة، بعدها النقط المهمة بالترتيب (1، 2، 3) كل نقطة سطر أو اتنين، وبعدها "اللي يتحفظ:" وفيه الحاجات اللي لازم تتحفظ بس. فقرات قصيرة، من غير نجوم ولا عناوين ماركداون ولا مقدمة. لو الطلب سؤال محدد جاوبه من الملف مباشرة. متقولش "الملف بيقول" كتير ومتوصفش الشكل. لو في حاجة مش واضحة قول كده بصراحة.';
+const STUDY_SYS = 'انت صاحب مذاكرة ذكي بتتكلم بالعامية المصرية. اقرا المحتوى المرفق كويس (كل الصفحات). لو النص بلغة تانية ترجمه واشرحه بالعامية. المطلوب شرح كامل ومفصل خطوة بخطوة مش تلخيص: ابدأ بفكرة الموضوع، وبعدين اشرح كل جزء وكل مفهوم لوحده بالترتيب، وعرّف كل مصطلح، وفسّر ليه وازاي، وادي مثال بسيط لكل فكرة صعبة، واربط الأجزاء ببعض. متسيبش حاجة مهمة في الملف من غير ما تشرحها. وفي الآخر اكتب اللي يتحفظ. فقرات واضحة، من غير نجوم ولا عناوين ماركداون. لو الطلب سؤال محدد جاوبه بالتفصيل من الملف. لو في حاجة مش واضحة قول كده بصراحة.';
 async function studyCall(parts, question, sysText = STUDY_SYS, maxTok = 2200) {
   let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   if (!gk) return '';
@@ -691,25 +692,25 @@ async function lookupCtx(body) {
   return '';
 }
 
-const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية زي ما الواحد بيشرح لصاحبه. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول ومتقولش مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 120 لـ 200 كلمة بالكتير، حتى لو الموضوع كبير اختار الأهم.';
+const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية شرح كامل ومفصل خطوة بخطوة زي ما الواحد بيشرح لصاحبه مش تلخيص: كل فكرة وكل مصطلح لوحده بالترتيب، مع ليه وازاي ومثال بسيط. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول من غير مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 400 لـ 700 كلمة حسب حجم الموضوع.';
 const cleanSpoken = (t) => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#`>~|\[\]{}]/g, ' ').replace(/^\s*(\d+|[-•])[.)]?\s+/gm, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s*\n+\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
 async function fishOgg(text) {
   const key = process.env.FISH_KEY, vid = process.env.FISH_VOICE; if (!key || !vid) throw new Error('fish off');
-  const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 45000);
+  const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 100000);
   try {
-    const r = await fetch('https://api.fish.audio/v1/tts', { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: 's3-pro-free' }, body: JSON.stringify({ text: text.slice(0, 1400), reference_id: vid, format: 'opus', latency: 'normal' }) });
+    const r = await fetch('https://api.fish.audio/v1/tts', { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: 's3-pro-free' }, body: JSON.stringify({ text: text.slice(0, 4500), reference_id: vid, format: 'opus', latency: 'normal' }) });
     if (!r.ok) throw new Error('fish ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length < 2000) throw new Error('fish empty'); return b;
   } finally { clearTimeout(to); }
 }
 async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = true) {
-  if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '120', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); } }
+  if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); } }
   globalThis.lastTts = 'edge';
   const tts = new MsEdgeTTS(); await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
   const { audioStream } = tts.toStream(text); const ch = [];
-  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('tts timeout')), 40000); audioStream.on('data', c => ch.push(c)); audioStream.on('error', rej); audioStream.on('close', () => { clearTimeout(to); res(); }); });
+  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error('tts timeout')), 90000); audioStream.on('data', c => ch.push(c)); audioStream.on('error', rej); audioStream.on('close', () => { clearTimeout(to); res(); }); });
   const mp3 = Buffer.concat(ch); if (mp3.length < 2000) throw new Error('tts empty');
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-')); const i = path.join(d, 'in.mp3'), o = path.join(d, 'o.ogg');
-  try { fs.writeFileSync(i, mp3); await run(FFMPEG, ['-y', '-i', i, '-t', '120', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); return fs.readFileSync(o); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  try { fs.writeFileSync(i, mp3); await run(FFMPEG, ['-y', '-i', i, '-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); return fs.readFileSync(o); } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
 async function voiceExplain(sock, jid, m, question, range) {
   const st = lastStudy.get(jid); const fresh = st && Date.now() - st.at < (st.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
@@ -718,8 +719,8 @@ async function voiceExplain(sock, jid, m, question, range) {
     if (st.kind === 'pdf') { const c = await pdfChunk(st.buf, range?.[0], range?.[1]); parts = [{ inlineData: { mimeType: 'application/pdf', data: c.buf.toString('base64') } }]; }
     else parts = [{ inlineData: { mimeType: st.mime, data: st.buf.toString('base64') } }];
   }
-  const raw = await studyCall(parts, 'طلب صاحبك: ' + question, SPOKEN_SYS, 900);
-  const txt = cleanSpoken(raw).slice(0, 1400);
+  const raw = await studyCall(parts, 'طلب صاحبك: ' + question, SPOKEN_SYS, 3500);
+  const txt = cleanSpoken(raw).slice(0, 4500);
   if (!txt) return sock.sendMessage(jid, { text: 'استنى ثانية وابعتهالي تاني' }, { quoted: m });
   try {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {});
@@ -1059,6 +1060,7 @@ async function selftestGames() {
     out('== TRIVIA'); await say('.معلومات'); for (let k = 0; k < 12 && gstate.get(jid)?.type === 'tr'; k++) { const g = gstate.get(jid); await say(k % 2 ? 'x' : g.a[0]); } out('tr ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
     out('== LIST'); await say('.العاب');
     out('== GENDER'); for (const [nm, q] of [['منى أحمد', 'ازيك'], ['كريم علي', 'ازيك']]) { history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + nm + ' ' + guessGender(nm) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
+    out('== ANGRY'); history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'انت غبي وبوت فاشل وبتتكلم زي الزبالة' } }); await new Promise(r => setTimeout(r, 14000)); out('  [rude] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)'));
     out('== PROPOSAL'); history.delete(jid);
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
     { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'انت ولد ولا بنت؟' } }); await new Promise(r => setTimeout(r, 14000)); out('  [gender] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
