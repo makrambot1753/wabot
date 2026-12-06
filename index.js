@@ -749,14 +749,15 @@ async function voiceExplain(sock, jid, m, question, range) {
 }
 const VTAGS = { 'ضحك': '[laughing]', 'ضحكة': '[chuckling]', 'تنهيدة': '[sighing]', 'مفاجأة': '[surprised]', 'همهمة': '[hmm]' };
 const spokenTagged = (raw) => { const keep = []; let t = String(raw || '').replace(/\{(ضحك|ضحكة|تنهيدة|مفاجأة|همهمة)\}/g, (_, k) => { keep.push(VTAGS[k]); return ' QQTAG' + (keep.length - 1) + 'QQ '; }); t = cleanSpoken(noEmoji(t.replace(/\[\[[^\]]*\]\]/g, ''))); t = t.replace(/QQTAG(\d+)QQ/g, (_, i) => keep[+i] || '').replace(/\s{2,}/g, ' ').trim(); let n = 0; t = t.replace(/\[[a-z]+\]/g, (x) => ++n <= 3 ? x : ''); return t; };
-const SING_RE = /غني|غنّي|اغني|غنى|غنيلي|غنيلى/;
+const SING_DEFAULT = 'يا حبيبي يا قمر، يا نور عيني يا قمر، آه يا ليل يا عين';
 async function voiceSing(sock, jid, m, text) {
-  let t = '';
-  try { t = await ai('(هتغني بصوتك في فويس نوت. اكتب 2 لـ 4 سطور قصيرة جداً من مقطع مصري تراثي أو شعبي معروف أو كوبليه بسيط من تأليفك على نفس الروح، بالعامية، مرح وخفيف. مد الحروف اللي بتتمد في الغنا (ياااا، آآآه). السطور بس من غير شرح ولا مقدمة ولا رموز ولا ايموجي.) طلب صاحبك: ' + text, jid, 0, null); } catch (e) { console.error('sing ai err', e.message); }
-  t = cleanSpoken(noEmoji(String(t || '').replace(/\[\[[^\]]*\]\]/g, ''))).replace(/\. /g, '\n').slice(0, 300);
-  if (t.length < 8) return say(sock, jid, m, 'ياااا ليل ياااا عين، آآآه يا حبيبي ياااا قمممر');
+  let t = SING_DEFAULT;
+  const rest = String(text).replace(/غنّيلي|غنيلي|غنيلى|غني لي|اغني|غني|بفويس|فويس|ريكورد|بصوتك|بصوت|ممكن|لو سمحت|لو|تغني|يا|ي|ال/g, ' ').replace(/[^\u0600-\u06FF]/g, ' ').trim();
+  if (rest.length > 5) {
+    try { const a = await ai('(اكتب 2 لـ 3 سطور غنا قصيرة بسيطة بالعامية المصرية على طلب صاحبك، بكلام سهل وعادي زي: يا حبيبي يا قمر، يا نور عيني يا قمر، آه يا ليل يا عين. من غير مد حروف زيادة ولا تشكيل ولا ايموجي ولا رموز ولا شرح، السطور بس.) الطلب: ' + text, jid, 0, null); const c = cleanSpoken(noEmoji(String(a || '').replace(/\[\[[^\]]*\]\]/g, ''))).replace(/\n+/g, '، ').slice(0, 200); if (c.length >= 8) t = c; } catch (e) { console.error('sing ai err', e.message); }
+  }
   try {
-    await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg('[singing melodically, long held notes, playful] ' + t, undefined, true, true);
+    await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg('[singing] ' + t, undefined, true, true);
     console.log('VOICE-SING engine fish chars', t.length, 'bytes', ogg.length);
     await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   } catch (e) { console.error('sing err', e.message); await say(sock, jid, m, t); }
@@ -954,7 +955,7 @@ async function handle(sock, m) {
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
-  if (!isGroup && !hasPrefix && !curMedia && SING_RE.test(body) && /صوت|فويس|تسجيل/.test(body) && body.length < 200) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
+  if (!isGroup && !hasPrefix && !curMedia && /(^|\s)(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) && body.length < 80) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && CHAT_RE.test(body) && !EXPL_RE.test(body) && body.length < 300) { console.log('VOICE ask intent=chat'); return voiceChat(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'هزر معايا'); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
