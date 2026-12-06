@@ -647,6 +647,18 @@ async function transcribeAudio(buf, mime) {
 }
 const lastMedia = new Map();
 const lastVideo = new Map();
+async function prepVideo(buf, mime) {
+  const needConv = /webp|gif/i.test(mime || '') || buf.length > 11 * 1024 * 1024;
+  if (!needConv) return { buf, mime: /mp4/i.test(mime || '') ? 'video/mp4' : (mime || 'video/mp4') };
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-')); const i = path.join(d, 'i'), o = path.join(d, 'o.mp4');
+  try {
+    fs.writeFileSync(i, buf);
+    await run(FFMPEG, ['-y', '-loglevel', 'error', '-i', i, '-t', '180', '-vf', 'fps=2,scale=360:-2', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '32', '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', '-f', 'mp4', o]);
+    const out = fs.readFileSync(o); console.log('VIDEO compressed', buf.length, '->', out.length);
+    if (out.length && out.length < 16 * 1024 * 1024) return { buf: out, mime: 'video/mp4' };
+  } catch (e) { console.error('prepVideo err', String(e.message).slice(0, 120)); } finally { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
+  return { buf, mime: 'video/mp4' };
+}
 const descCache = new Map();
 async function describeMedia(buf, mime) {
   const ck = createHash('sha1').update(buf).digest('hex'); if (descCache.has(ck)) return descCache.get(ck); const res = await describeMedia0(buf, mime); if (res) descCache.set(ck, res); return res;
@@ -805,8 +817,10 @@ async function voiceChat(sock, jid, m, text) {
   } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, t); }
 }
 const VOICE_ASK = /بصوت|بالصوت|بصوتك|فويس|سجل/;
+const PRELINES = ['ثواني', 'عليا', 'حاضر', 'دقيقة', 'خلصانة', 'لحظة', 'استنى بس', 'حاضر يا سيدي'];
 async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
+  if (!isGroup && level <= 1 && !gstate.get(jid) && Math.random() < 0.28) { try { sock.sendMessage(jid, { text: pick(PRELINES) }).catch(() => {}); } catch (e) {} }
   if (level >= 1) st.wasHot = true;
   else if (st.wasHot && st.heat < 1.5) { st.wasHot = false; level = 4; }
   if (level === 3 && !(media && media.mime === 'image/webp')) {
@@ -958,8 +972,8 @@ async function handle(sock, m) {
     if (inner.videoMessage) lastVideo.set(jid, { key: m.key, message: m.message, at: Date.now() });
     pushHist(jid, 'user', '[بعت ملف أو فيديو]');
     if (!isGroup && !(inner.videoMessage?.caption || '').trim()) {
-      if (inner.videoMessage && Number(inner.videoMessage.fileLength || 0) < 14 * 1024 * 1024) {
-        try { const vb = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); const vm = { buf: vb, mime: String(inner.videoMessage.mimetype || 'video/mp4').split(';')[0] }; console.log('VIDEO received', vb.length); return enqueue(sock, jid, m, '[بعتلك فيديو]', jid, vm); } catch (e) { console.error('video err', e.message); }
+      if (inner.videoMessage && Number(inner.videoMessage.fileLength || 0) < 60 * 1024 * 1024) {
+        try { const vb = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); const vm = await prepVideo(vb, String(inner.videoMessage.mimetype || 'video/mp4').split(';')[0]); console.log('VIDEO received', vb.length, '->', vm.buf.length, vm.mime); return enqueue(sock, jid, m, '[بعتلك فيديو]', jid, vm); } catch (e) { console.error('video err', e.message); }
       }
       return enqueue(sock, jid, m, '[بعتلك فيديو أو ملف]', jid);
     }
@@ -1066,16 +1080,17 @@ async function handle(sock, m) {
       if (!src) return reply('ابعتلي فيديو الأول وبعده .صوت، أو رد على الفيديو بـ .صوت');
       const vm = (src.message.ephemeralMessage?.message || src.message).videoMessage || src.message.videoMessage;
       if (vm && (Number(vm.seconds) > 600 || Number(vm.fileLength) > 60 * 1024 * 1024)) return reply('الفيديو ده كبير شوية، ابعتلي واحد أقصر من 10 دقايق');
-      await reply(pick(['ثواني وهطلعهولك', 'لحظة بس', 'حاضر، دقيقة']));
-      const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
+      const T0 = Date.now(); sock.sendMessage(jid, { text: pick(['ثواني وهطلعهولك', 'لحظة بس', 'حاضر، دقيقة']) }, { quoted: m }).catch(() => {});
+      const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); console.log('SOUND dl ms', Date.now() - T0);
       const d = fs.mkdtempSync(path.join(os.tmpdir(), 'va-')); const i = path.join(d, 'in'), o = path.join(d, 'o.ogg');
       try {
-        fs.writeFileSync(i, buf); fs.writeFileSync(i + '.mp4', buf);
+        fs.writeFileSync(i, buf);
+        if (cmd === 'vidaudio') await run(FFMPEG, ['-y', '-loglevel', 'error', '-i', i, '-t', '6', '-vf', 'scale=320:320:force_original_aspect_ratio=increase,crop=320:320,fps=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '30', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', '-f', 'mp4', i + '.mp4']).then(() => console.log('SOUND trim ms', Date.now() - T0)).catch(e => { console.error('trim err', String(e.message).slice(0, 120)); fs.writeFileSync(i + '.mp4', buf); }); else fs.writeFileSync(i + '.mp4', buf);
         if (cmd === 'vidaudio') {
           try {
             const { sendSoundSticker } = await import('wa-sound-sticker');
-            await sendSoundSticker(sock, jid, { filePath: i + '.mp4', useVideoAudio: true, fit: 'cover', packName: 'الدراع اليمين', publisher: 'bot', maxDurationSec: 10, baileys: B.proto ? B : B.default });
-            console.log('SOUNDSTICKER sent', buf.length); return;
+            await sendSoundSticker(sock, jid, { filePath: i + '.mp4', useVideoAudio: true, fit: 'cover', packName: 'الدراع اليمين', publisher: 'bot', maxDurationSec: 6, baileys: B.proto ? B : B.default });
+            console.log('SOUNDSTICKER sent', buf.length, 'total ms', Date.now() - T0); return;
           } catch (e) { console.error('soundsticker err, falling back to voice note', String(e.message).slice(0, 200)); }
         }
         await run(FFMPEG, ['-y', '-i', i, '-vn', '-t', '600', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', '-application', 'voip', o]);
@@ -1324,7 +1339,7 @@ async function start() {
     }
   });
   if (!globalThis.autoTimer) globalThis.autoTimer = setInterval(() => { for (const [jid, ts] of autoSeen) { const idle = Date.now() - ts; if (idle > 25 * 60 * 1000 && idle < 3 * 3600 * 1000 && Date.now() - (autoLast.get(jid) || 0) > 6 * 3600 * 1000 && !gstate.get(jid) && Math.random() < 0.25) autoPlay(globalThis.curSock, jid).catch(() => {}); } }, 10 * 60 * 1000);
-  globalThis.curSock = sock;
+  globalThis.curSock = sock; import('wa-sound-sticker').catch(() => {});
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
