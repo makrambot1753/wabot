@@ -706,7 +706,7 @@ async function lookupCtx(body) {
   return '';
 }
 
-const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية شرح كامل ومفصل خطوة بخطوة زي ما الواحد بيشرح لصاحبه مش تلخيص: كل فكرة وكل مصطلح لوحده بالترتيب، مع ليه وازاي ومثال بسيط. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول من غير مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 400 لـ 700 كلمة حسب حجم الموضوع.';
+const SPOKEN_SYS = 'انت بتكلم صاحبك بصوتك مش بتكتب. اقرا المرفق لو في، واشرح بالعامية المصرية شرح كامل ومفصل خطوة بخطوة زي ما الواحد بيشرح لصاحبه مش تلخيص: كل فكرة وكل مصطلح لوحده بالترتيب، مع ليه وازاي ومثال بسيط. جمل قصيرة تتسمع حلو. من غير أي رموز ولا نجوم ولا قوائم ولا ترقيم للنقط ولا لينكات ولا ايموجي، وانطق الأرقام الصغيرة بالحروف. ابدأ بالموضوع على طول من غير مقدمة، وخلّص بجملة تلخص أهم حاجة تتحفظ. من 400 لـ 700 كلمة حسب حجم الموضوع. وانت بتشرح بخفة دم وهزار خفيف بين الجمل بنبرة صاحب مرح من غير ما تضيّع المعلومة.';
 const cleanSpoken = (t) => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#`>~|\[\]{}]/g, ' ').replace(/^\s*(\d+|[-•])[.)]?\s+/gm, '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s*\n+\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
 async function fishOgg(text) {
   const key = process.env.FISH_KEY, vid = process.env.FISH_VOICE; if (!key || !vid) throw new Error('fish off');
@@ -742,6 +742,19 @@ async function voiceExplain(sock, jid, m, question, range) {
     await sleep(800); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, txt); }
 }
+const EXPL_RE = /اشرح|شرح|لخص|فهمني|وضح|ذاكر|درس|محاضر|اعرفني|عرفني/;
+const CHAT_RE = /نكت|هزر|هزار|ضحك|اتكلم|دردش|كلمني|احكيلي|قولي|رد|سلم|ابعت|اغني|ضحكني/;
+async function voiceChat(sock, jid, m, text) {
+  let t = '';
+  try { t = await ai('(الرد ده هيتقال بصوتك في فويس نوت لصاحبك، فرد كأنك بتكلمه بصوتك: بهزار ولعب وخفة دم ونبرة مرحة، جملتين لتلاتة بس وبحد أقصى 60 كلمة، من غير رموز ولا ايموجي ولا قوايم، ومتشرحش دروس.) صاحبك قال: ' + text, jid, 0, null); } catch (e) { console.error('voicechat ai err', e.message); }
+  t = cleanSpoken(noEmoji(String(t || '').replace(/\[\[[^\]]*\]\]/g, ''))).slice(0, 700);
+  if (!t) return enqueue(sock, jid, m, text, jid);
+  try {
+    await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(t, undefined, true);
+    console.log('VOICE-CHAT engine', globalThis.lastTts, 'chars', t.length, 'bytes', ogg.length);
+    await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+  } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, t); }
+}
 const VOICE_ASK = /بصوت|بالصوت|بصوتك|فويس|سجل/;
 async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
@@ -771,7 +784,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     if (!tag && Math.random() < 0.55) tag = moodTag(text) !== 'عام' ? moodTag(text) : pick(['ضحك', 'حب', 'موافقة', 'نار', 'تصفيق', 'حضن']);
     if (tag && toks(clean).length <= 7 && Math.random() < 0.5) stickerOnly = true;
   }
-  if (clean && !stickerOnly && !String(jid).endsWith('@g.us') && level <= 1 && clean.length >= 18 && clean.length <= 280 && !/https?:|```|[A-Za-z]{6,}|\d{4,}/.test(clean) && !media && ((!st.lastVoice && Math.random() < 0.3) || globalThis.forceVoice)) {
+  if (clean && !stickerOnly && !String(jid).endsWith('@g.us') && level <= 1 && clean.length >= 18 && clean.length <= 280 && !/https?:|```|[A-Za-z]{6,}|\d{4,}/.test(clean) && !media && false) {
     try {
       const sp = cleanSpoken(noEmoji(clean)); if (sp.length >= 12) {
         await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(sp, undefined, true);
@@ -886,7 +899,8 @@ async function handle(sock, m) {
   } else if (inner.audioMessage && !isGroup) {
     let tx = ''; try { const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); tx = await transcribeAudio(buf, inner.audioMessage.mimetype); } catch (e) { console.error('audio err', e.message); }
     pushHist(jid, 'user', '[بعت فويس]');
-    if (tx && VOICE_ASK.test(tx) && /اشرح|شرح|لخص|قولي|احكي|فهمني|وضح|ذاكر/.test(tx)) { console.log('VOICE ask (voice note)'); return voiceExplain(sock, jid, m, tx, parseRange(tx)); }
+    if (tx && EXPL_RE.test(tx)) { console.log('VOICE ask (voice note) intent=explain'); return voiceExplain(sock, jid, m, tx, parseRange(tx)); }
+    if (tx && tx.length < 400) { console.log('VOICE ask (voice note) intent=chat'); return voiceChat(sock, jid, m, tx); }
     return enqueue(sock, jid, m, tx ? '(فويس نوت، ده اللي اتقال فيه) ' + tx : '[بعتلك فويس مش واضح، اطلب منه يعيده بلطف]', jid);
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
     if (inner.videoMessage) lastVideo.set(jid, { key: m.key, message: m.message, at: Date.now() });
@@ -921,6 +935,7 @@ async function handle(sock, m) {
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
+  if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && CHAT_RE.test(body) && !EXPL_RE.test(body) && body.length < 300) { console.log('VOICE ask intent=chat'); return voiceChat(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'هزر معايا'); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
     const ls = lastStudy.get(jid); const fresh = ls && Date.now() - ls.at < (ls.kind === 'pdf' ? 3 * 3600e3 : 30 * 60e3);
@@ -1086,7 +1101,7 @@ async function selftestGames() {
     out('== GENDER'); for (const [nm, q] of [['منى أحمد', 'ازيك'], ['كريم علي', 'ازيك']]) { history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + nm + ' ' + guessGender(nm) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
     out('== ANGRY'); history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'انت غبي وبوت فاشل وبتتكلم زي الزبالة' } }); await new Promise(r => setTimeout(r, 14000)); out('  [rude] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)'));
     { const j2 = 'selftestb@s.whatsapp.net'; history.delete(j2); for (const [nm, q] of [['كريم علي', 'بحبك يا دراع، اتجوزني'], ['كريم علي', 'انت غبي وفاشل واخرس يا بوت زبالة']]) { sent.length = 0; await handle(sock, { key: { remoteJid: j2, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 15000)); out('  [boy: ' + q.slice(0, 12) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); } mood.delete(j2); history.delete(j2); }
-    out('== VOICE-REPLY'); { const j3 = 'selftestv@s.whatsapp.net'; globalThis.forceVoice = true; history.delete(j3); sent.length = 0; await handle(sock, { key: { remoteJid: j3, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'يا دراع قولي نكتة سريعة بقى' } }); await new Promise(r => setTimeout(r, 25000)); globalThis.forceVoice = false; out('  [voice-reply] -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ptt=' + c.ptt + ' ' + c.audio.length + 'B engine=' + globalThis.lastTts : c.text ? 'TEXT ' + c.text.slice(0, 60) : '?').join(' | ') || '(none)')); history.delete(j3); mood.delete(j3); }
+    out('== VOICE INTENTS'); { const j3 = 'selftestv@s.whatsapp.net'; for (const q of ['قولي نكتة بفويس', 'اتكلم معايا فويس وهزر', 'اشرحلي الجاذبية بفويس', 'قولي نكتة']) { history.delete(j3); sent.length = 0; const t0 = Date.now(); await handle(sock, { key: { remoteJid: j3, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: q } }); await new Promise(r => setTimeout(r, q === 'قولي نكتة' ? 15000 : 30000)); out('  [' + q + '] -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ' + c.audio.length + 'B engine=' + globalThis.lastTts : c.text ? 'TEXT ' + c.text.slice(0, 60) : '?').join(' | ') || '(none)') + ' [' + ((Date.now() - t0) / 1000).toFixed(0) + 's]'); } history.delete(j3); mood.delete(j3); }
     out('== PROPOSAL'); history.delete(jid);
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
     { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'انت ولد ولا بنت؟' } }); await new Promise(r => setTimeout(r, 14000)); out('  [gender] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
