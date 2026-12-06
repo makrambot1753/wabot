@@ -749,19 +749,24 @@ async function voiceExplain(sock, jid, m, question, range) {
 }
 const VTAGS = { 'ضحك': '[laughing]', 'ضحكة': '[chuckling]', 'تنهيدة': '[sighing]', 'مفاجأة': '[surprised]', 'همهمة': '[hmm]' };
 const spokenTagged = (raw) => { const keep = []; let t = String(raw || '').replace(/\{(ضحك|ضحكة|تنهيدة|مفاجأة|همهمة)\}/g, (_, k) => { keep.push(VTAGS[k]); return ' QQTAG' + (keep.length - 1) + 'QQ '; }); t = cleanSpoken(noEmoji(t.replace(/\[\[[^\]]*\]\]/g, ''))); t = t.replace(/QQTAG(\d+)QQ/g, (_, i) => keep[+i] || '').replace(/\s{2,}/g, ' ').trim(); let n = 0; t = t.replace(/\[[a-z]+\]/g, (x) => ++n <= 3 ? x : ''); return t; };
+const SING_LINES = ['ست الحبايب يا حبيبة، يا أغلى من روحي ودمي', 'يا ليلة العيد أنستينا وجددتي الأمل فينا', 'أهو ده اللي صار ومكانش على البال', 'يا مصطفى يا مصطفى أنا بحبك يا مصطفى', 'يا ما القمر على الباب نور قنديل سيدي', 'سالمة يا سلامة رحنا وجينا بالسلامة', 'بلادي بلادي بلادي لك حبي وفؤادي', 'حبيبي يا نور العين يا ساكن خيالي', 'أنا قلبي إليك ميال ومهما ازاي بيعدوا', 'يا فؤادي لا تسل أين الهوى كان صرحاً من خيال فهوى', 'هو صحيح الهوى غلاب', 'يا حبيبي يا قمر يا نور عيني يا قمر'];
+const singQ = new Map(); const singLast = new Map();
+function nextSingLine(jid) { let q = singQ.get(jid) || []; if (!q.length) { q = SING_LINES.map((_, i) => i).sort(() => Math.random() - 0.5); if (q[0] === singLast.get(jid) && q.length > 1) q.push(q.shift()); } const i = q.shift(); singQ.set(jid, q); singLast.set(jid, i); return SING_LINES[i]; }
 const SING_DEFAULT = 'يا حبيبي يا قمر، يا نور عيني يا قمر، آه يا ليل يا عين';
 async function voiceSing(sock, jid, m, text) {
-  let t = SING_DEFAULT; let rest0 = '';
+  let t = nextSingLine(jid); let rest0 = '';
   const rest = String(text).replace(/^\s*(ممكن |يلا |طب |لو سمحت )?(غنّيلي|غنيلي|غنيلى|غني لي|غنّي|اغني|غني)\s*/, '').replace(/^(بفويس|فويس|ريكورد|بصوتك|بصوت|في فويس|في ريكورد)\s*/g, '').replace(/^(بفويس|فويس|ريكورد|بصوتك)\s*/g, '').trim();
-  { rest0 = rest.length > 1 ? rest : 'مفيش، اختار انت أغنية مصرية معروفة'; }
-  {
+  rest0 = rest;
+  if (rest.length > 1) {
     try {
       const a = await ai('(صاحبك طلب منك تغني. اللي بعد كلمة غني هو: "' + rest0 + '". لو ده كلام أغنية أو جمل كاتبها هو، رجّعها زي ما هي بالظبط بدون تغيير حرف. لو ده اسم أغنية مصرية أو عربية معروفة، رجّع أول سطرين أو تلاتة منها بس لو انت متأكد من كلماتها بالظبط. لو مش متأكد أو مش أغنية معروفة، اكتب سطرين أو تلاتة بسيطين بالعامية المصرية على نفس الموضوع. رجّع الكلام اللي هيتغنى بس، بالعامية، من غير شرح ولا مقدمة ولا علامات ولا ايموجي ولا تشكيل ولا مد حروف زيادة، وأقصى حاجة 200 حرف.)', jid, 0, null);
       const c = cleanSpoken(noEmoji(String(a || '').replace(/\[\[[^\]]*\]\]/g, '').replace(/[\u064B-\u0652\u0640]/g, ''))).replace(/\n+/g, '، ').replace(/["«»]/g, '').slice(0, 220); if (c.length >= 4) t = c;
     } catch (e) { console.error('sing ai err', e.message); }
   }
   try {
-    await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg('[singing] ' + t, undefined, true, true);
+    const wantsAck = rest.length > 1 || /طلب|عايز منك|عاوز منك|لو سمحت|ممكن/.test(String(text));
+    let ack = ''; if (wantsAck) { const nm = String(contactNames.get(jid) || '').trim().split(/\s+/)[0]; ack = pick(['طبعا يا ' + nm + '، على طول', 'عيوني يا ' + nm + '، اسمع', 'من عيني يا ' + nm + '، ثواني']).replace(/ يا ،/, '،').replace(/يا\s*(،|$)/, '$1') + '. '; }
+    await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(ack + '[singing] ' + t, undefined, true, true);
     console.log('VOICE-SING engine fish chars', t.length, 'bytes', ogg.length);
     await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
   } catch (e) { console.error('sing err', e.message); await say(sock, jid, m, t); }
