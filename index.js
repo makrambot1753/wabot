@@ -752,9 +752,12 @@ const spokenTagged = (raw) => { const keep = []; let t = String(raw || '').repla
 const SING_DEFAULT = 'يا حبيبي يا قمر، يا نور عيني يا قمر، آه يا ليل يا عين';
 async function voiceSing(sock, jid, m, text) {
   let t = SING_DEFAULT;
-  const rest = String(text).replace(/غنّيلي|غنيلي|غنيلى|غني لي|اغني|غني|بفويس|فويس|ريكورد|بصوتك|بصوت|ممكن|لو سمحت|لو|تغني|يا|ي|ال/g, ' ').replace(/[^\u0600-\u06FF]/g, ' ').trim();
-  if (rest.length > 5) {
-    try { const a = await ai('(اكتب 2 لـ 3 سطور غنا قصيرة بسيطة بالعامية المصرية على طلب صاحبك، بكلام سهل وعادي زي: يا حبيبي يا قمر، يا نور عيني يا قمر، آه يا ليل يا عين. من غير مد حروف زيادة ولا تشكيل ولا ايموجي ولا رموز ولا شرح، السطور بس.) الطلب: ' + text, jid, 0, null); const c = cleanSpoken(noEmoji(String(a || '').replace(/\[\[[^\]]*\]\]/g, ''))).replace(/\n+/g, '، ').slice(0, 200); if (c.length >= 8) t = c; } catch (e) { console.error('sing ai err', e.message); }
+  const rest = String(text).replace(/^\s*(ممكن |يلا |طب |لو سمحت )?(غنّيلي|غنيلي|غنيلى|غني لي|غنّي|اغني|غني)\s*/, '').replace(/^(بفويس|فويس|ريكورد|بصوتك|بصوت|في فويس|في ريكورد)\s*/g, '').replace(/^(بفويس|فويس|ريكورد|بصوتك)\s*/g, '').trim();
+  if (rest.length > 1) {
+    try {
+      const a = await ai('(صاحبك طلب منك تغني. اللي بعد كلمة غني هو: "' + rest + '". لو ده كلام أغنية أو جمل كاتبها هو، رجّعها زي ما هي بالظبط بدون تغيير حرف. لو ده اسم أغنية مصرية أو عربية معروفة، رجّع أول سطرين أو تلاتة منها بس لو انت متأكد من كلماتها بالظبط. لو مش متأكد أو مش أغنية معروفة، اكتب سطرين أو تلاتة بسيطين بالعامية المصرية على نفس الموضوع. رجّع الكلام اللي هيتغنى بس، بالعامية، من غير شرح ولا مقدمة ولا علامات ولا ايموجي ولا تشكيل ولا مد حروف زيادة، وأقصى حاجة 200 حرف.)', jid, 0, null);
+      const c = cleanSpoken(noEmoji(String(a || '').replace(/\[\[[^\]]*\]\]/g, '').replace(/[\u064B-\u0652\u0640]/g, ''))).replace(/\n+/g, '، ').replace(/["«»]/g, '').slice(0, 220); if (c.length >= 4) t = c;
+    } catch (e) { console.error('sing ai err', e.message); }
   }
   try {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg('[singing] ' + t, undefined, true, true);
@@ -955,7 +958,7 @@ async function handle(sock, m) {
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
-  if (!isGroup && !hasPrefix && !curMedia && /^\s*(ممكن |يلا |طب |لو سمحت )?(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) && body.length < 80) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
+  if (!isGroup && !hasPrefix && !curMedia && /^\s*(ممكن |يلا |طب |لو سمحت )?(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) && body.length < 400) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && CHAT_RE.test(body) && !EXPL_RE.test(body) && body.length < 300) { console.log('VOICE ask intent=chat'); return voiceChat(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'هزر معايا'); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
