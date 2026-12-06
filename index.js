@@ -816,10 +816,13 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   st.sinceReply = 0;
   let out = '';
   const FOLLOW = /صور|الصوره|ستيكر|اقرا|اقرأ|شوف|بص|دي |ده |دا |ودا|ايه ده|اي ده|مين ده|مكتوب|فيها|تاني/;
-  const lm = lastMedia.get(jid);
+  const lm = lastMedia.get(jid); let hadMedia = false;
   if (!media && lm && Date.now() - lm.at < 8 * 60 * 1000 && FOLLOW.test(text)) { media = lm.media; text += '\n[لسه بيسأل عن نفس الصورة/الاستيكر اللي بعته قبل كده: ' + lm.desc + ']'; }
-  else if (media) { const d = await describeMedia(media.buf, media.mime); if (d) { lastMedia.set(jid, { media, desc: d, at: Date.now() }); text += '\n[اللي في المرفق فعلاً (للفهم بس، متقولش إنك شايف صورة ومتوصفهاش): ' + d + ']'; media = null; } else lastMedia.set(jid, { media, desc: 'مش واضحة', at: Date.now() }); }
+  else if (media) { hadMedia = true; let d = await describeMedia(media.buf, media.mime); if (!d) { await sleep(1500); d = await describeMedia(media.buf, media.mime); } if (d) { lastMedia.set(jid, { media, desc: d, at: Date.now() }); text += '\n[اللي في المرفق فعلاً (للفهم بس، متقولش إنك شايف صورة ومتوصفهاش): ' + d + ']'; media = null; } else lastMedia.set(jid, { media, desc: 'مش واضحة', at: Date.now() }); }
+  const MEDIA_DIR = '\n[تعليمة: ردك لازم يكون رد حقيقي على اللي في المرفق (استيكر أو صورة أو فيديو): علّق على محتواه أو معناه أو الكلام اللي فيه بجملة أو اتنين بشخصيتك. ممنوع تماماً ترد بكلمة تأكيد فاضية زي جاهز أو تمام أو تم أو اتحفظ أو وصلني أو ماشي. ولو مش شايفه المرفق قول بصراحة إنه مظهرش معاك وخليه يبعته تاني.]';
+  if (hadMedia) text += MEDIA_DIR;
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
+  if (hadMedia && /^[\s\p{P}]*(جاهز|تمام|تم|اتحفظ|وصلني|ماشي|اوكي|ok)?[\s\p{P}]*$/iu.test(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').trim())) { console.log('MEDIA filler retry'); try { out = await ai(text + '\n[ردك السابق كان فاضي أو تأكيد بس. اكتب دلوقتي رد حقيقي على محتوى المرفق]', jid, level, media); } catch {} }
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
   let clean = out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '').trim();
@@ -954,7 +957,12 @@ async function handle(sock, m) {
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
     if (inner.videoMessage) lastVideo.set(jid, { key: m.key, message: m.message, at: Date.now() });
     pushHist(jid, 'user', '[بعت ملف أو فيديو]');
-    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) return enqueue(sock, jid, m, '[بعتلك فيديو أو ملف]', jid);
+    if (!isGroup && !(inner.videoMessage?.caption || '').trim()) {
+      if (inner.videoMessage && Number(inner.videoMessage.fileLength || 0) < 14 * 1024 * 1024) {
+        try { const vb = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); const vm = { buf: vb, mime: String(inner.videoMessage.mimetype || 'video/mp4').split(';')[0] }; console.log('VIDEO received', vb.length); return enqueue(sock, jid, m, '[بعتلك فيديو]', jid, vm); } catch (e) { console.error('video err', e.message); }
+      }
+      return enqueue(sock, jid, m, '[بعتلك فيديو أو ملف]', jid);
+    }
   }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || inner.videoMessage?.contextInfo;
