@@ -832,7 +832,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
   const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
   let stickerOnly = false;
-  if (level === 0 && playful && st.stk >= 2) {
+  if (level === 0 && playful && st.stk >= 2 && !hadMedia) {
     if (!tag && Math.random() < 0.55) tag = moodTag(text) !== 'عام' ? moodTag(text) : pick(['ضحك', 'حب', 'موافقة', 'نار', 'تصفيق', 'حضن']);
     if (tag && toks(clean).length <= 7 && Math.random() < 0.5) stickerOnly = true;
   }
