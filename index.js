@@ -163,7 +163,7 @@ async function aiOnce(prompt, key, level = 0, media = null) {
   const rec = key ? (recent.get(key) || []) : [];
   const sleepMs = sleep;
   const fetchJ = async (url, body, headers) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) });
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(14000) });
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
     return r.json();
   };
@@ -286,7 +286,8 @@ function stickerFor(text, wantTag, strict) {
   return pick(pool);
 }
 
-async function labelPool() { for (const x of stk()) { if (x.desc || x.sender === 'builtin' || String(x.sender).startsWith('selftest')) continue; try { const d = await describeMedia(fs.readFileSync(path.join(STK_DIR, x.id + '.webp')), 'image/webp'); if (d) { const l2 = stk(); const y = l2.find(z => z.id === x.id); if (y) { y.desc = d.slice(0, 300); saveStk(l2); } console.log('STICKER LABEL', x.id, JSON.stringify(d.slice(0, 80))); } } catch (e) { console.error('label err', e.message); } await sleep(2500); } scheduleBackup(); }
+async function labelPool() { if (globalThis.labelRunning) return; globalThis.labelRunning = true; try { await labelPool0(); } finally { globalThis.labelRunning = false; } }
+async function labelPool0() { for (const x of stk()) { if (x.desc || x.sender === 'builtin' || String(x.sender).startsWith('selftest')) continue; try { const d = await describeMedia(fs.readFileSync(path.join(STK_DIR, x.id + '.webp')), 'image/webp'); if (d) { const l2 = stk(); const y = l2.find(z => z.id === x.id); if (y) { y.desc = d.slice(0, 300); saveStk(l2); } console.log('STICKER LABEL', x.id, JSON.stringify(d.slice(0, 80))); } } catch (e) { console.error('label err', e.message); } await sleep(6000); } scheduleBackup(); }
 const lastMatched = new Map();
 async function matchSticker(jid, text) {
   const l = stk().filter(x => x.desc && x.sender !== 'builtin' && !String(x.sender).startsWith('selftest')); if (!l.length || !String(text || '').trim()) return null;
@@ -646,7 +647,11 @@ async function transcribeAudio(buf, mime) {
 }
 const lastMedia = new Map();
 const lastVideo = new Map();
+const descCache = new Map();
 async function describeMedia(buf, mime) {
+  const ck = createHash('sha1').update(buf).digest('hex'); if (descCache.has(ck)) return descCache.get(ck); const res = await describeMedia0(buf, mime); if (res) descCache.set(ck, res); return res;
+}
+async function describeMedia0(buf, mime) {
   let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   if (!gk) return '';
   const q = 'انت عيون. اقرا الصورة دي كويس جداً. 1) لو فيها أي كلام مكتوب (عربي أو إنجليزي، حتى لو خط يد أو روشتة أو ستيكر عليه نص) انسخه حرفياً كله. 2) بعدها في سطر واحد قصير قول الصورة إيه بالظبط (شخص/أكل/حيوان/مكان/شاشة/ورقة...) من غير تخمين لو مش واضح. الصيغة: نص: ... | الصورة: ...';
@@ -782,7 +787,7 @@ async function voiceSing(sock, jid, m, text) {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(ack + '[singing] ' + t, undefined, true, true);
     console.log('VOICE-SING engine fish chars', t.length, 'bytes', ogg.length);
     await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
-    await sendMatched(sock, jid, m, t);
+    sendMatched(sock, jid, m, t);
   } catch (e) { console.error('sing err', e.message); await say(sock, jid, m, t); }
 }
 const EXPL_RE = /اشرح|شرح|لخص|فهمني|وضح|ذاكر|درس|محاضر|اعرفني|عرفني/;
@@ -796,7 +801,7 @@ async function voiceChat(sock, jid, m, text) {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(t, undefined, true);
     console.log('VOICE-CHAT engine', globalThis.lastTts, 'chars', t.length, 'bytes', ogg.length);
     await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
-    await sendMatched(sock, jid, m, t);
+    sendMatched(sock, jid, m, t);
   } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, t); }
 }
 const VOICE_ASK = /بصوت|بالصوت|بصوتك|فويس|سجل/;
@@ -804,7 +809,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   const st = heatOf(mkey, 0); let level = levelOf(st);
   if (level >= 1) st.wasHot = true;
   else if (st.wasHot && st.heat < 1.5) { st.wasHot = false; level = 4; }
-  if (level === 3) {
+  if (level === 3 && !(media && media.mime === 'image/webp')) {
     st.sinceReply++;
     if (st.sinceReply < 4 && Math.random() < 0.75) { console.log('IGNORED (annoyed) heat', st.heat.toFixed(1)); return sock.sendMessage(jid, { react: { text: pick(['😐', '🙄', '😮‍💨']), key: m.key } }).catch(() => {}); }
   }
@@ -813,7 +818,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   const FOLLOW = /صور|الصوره|ستيكر|اقرا|اقرأ|شوف|بص|دي |ده |دا |ودا|ايه ده|اي ده|مين ده|مكتوب|فيها|تاني/;
   const lm = lastMedia.get(jid);
   if (!media && lm && Date.now() - lm.at < 8 * 60 * 1000 && FOLLOW.test(text)) { media = lm.media; text += '\n[لسه بيسأل عن نفس الصورة/الاستيكر اللي بعته قبل كده: ' + lm.desc + ']'; }
-  else if (media) { const d = await describeMedia(media.buf, media.mime); if (d) { lastMedia.set(jid, { media, desc: d, at: Date.now() }); text += '\n[اللي في المرفق فعلاً (للفهم بس، متقولش إنك شايف صورة ومتوصفهاش): ' + d + ']'; } else lastMedia.set(jid, { media, desc: 'مش واضحة', at: Date.now() }); }
+  else if (media) { const d = await describeMedia(media.buf, media.mime); if (d) { lastMedia.set(jid, { media, desc: d, at: Date.now() }); text += '\n[اللي في المرفق فعلاً (للفهم بس، متقولش إنك شايف صورة ومتوصفهاش): ' + d + ']'; media = null; } else lastMedia.set(jid, { media, desc: 'مش واضحة', at: Date.now() }); }
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
@@ -841,7 +846,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   if (tag) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey, media = null) {
-  heatOf(mkey, 1);
+  if (!(media && media.mime === 'image/webp')) heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
   p.msgs.push(text); p.m = m; if (media) p.media = media; clearTimeout(p.timer);
   const wait = Date.now() - p.first > 7000 ? 300 : 1500 + Math.random() * 1000;
@@ -1316,7 +1321,13 @@ async function start() {
     if (type !== 'notify') return;
     for (const m of messages) {
       if (m.key.fromMe || m.key.remoteJid === 'status@broadcast') continue;
-      try { await handle(sock, m); } catch (e) { console.error('handle err', e.message); }
+      const mid = m.key.remoteJid + '|' + m.key.id; const seen = (globalThis.seenMsg = globalThis.seenMsg || new Map());
+      if (seen.has(mid)) { console.log('DUP message skipped', String(m.key.id).slice(0, 8)); continue; }
+      seen.set(mid, Date.now()); if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
+      const chain = (globalThis.chatChain = globalThis.chatChain || new Map()); const jk = m.key.remoteJid;
+      const prev = chain.get(jk) || Promise.resolve();
+      const cur = prev.then(() => Promise.race([handle(sock, m), new Promise(r => setTimeout(r, 90000))])).catch(e => console.error('handle err', e.message));
+      chain.set(jk, cur);
     }
   });
 }
