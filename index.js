@@ -275,6 +275,7 @@ async function keepSticker(sock, m, inner) {
   fs.writeFileSync(path.join(STK_DIR, hash + '.webp'), buf);
   l.push({ id: hash, sender, tag: moodTag(lastText.get(m.key.remoteJid)), at: new Date().toISOString() });
   saveStk(l); scheduleBackup(); console.log('STICKER SAVED', hash, 'total', l.length);
+  describeMedia(buf, 'image/webp').then(d => { if (d) { const l2 = stk(); const x = l2.find(y => y.id === hash); if (x) { x.desc = d.slice(0, 300); saveStk(l2); scheduleBackup(); console.log('STICKER LABEL', hash, JSON.stringify(x.desc.slice(0, 80))); } } }).catch(() => {});
 }
 const MOODS = [[/ه{3,}|😂|🤣|نكت|يضحك/, ['ضحك']], [/شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|عظيم|👍|❤/, ['موافقة', 'حب']], [/غبي|هبل|يا عم|بتهزر|اخرس/, ['دهشة']]];
 function stickerFor(text, wantTag, strict) {
@@ -285,6 +286,18 @@ function stickerFor(text, wantTag, strict) {
   return pick(pool);
 }
 
+async function labelPool() { for (const x of stk()) { if (x.desc || x.sender === 'builtin' || String(x.sender).startsWith('selftest')) continue; try { const d = await describeMedia(fs.readFileSync(path.join(STK_DIR, x.id + '.webp')), 'image/webp'); if (d) { const l2 = stk(); const y = l2.find(z => z.id === x.id); if (y) { y.desc = d.slice(0, 300); saveStk(l2); } console.log('STICKER LABEL', x.id, JSON.stringify(d.slice(0, 80))); } } catch (e) { console.error('label err', e.message); } await sleep(2500); } scheduleBackup(); }
+const lastMatched = new Map();
+async function matchSticker(jid, text) {
+  const l = stk().filter(x => x.desc && x.sender !== 'builtin' && !String(x.sender).startsWith('selftest')); if (!l.length || !String(text || '').trim()) return null;
+  const list = l.map((x, i) => (i + 1) + '. ' + x.desc.replace(/\s+/g, ' ').slice(0, 140)).join('\n');
+  try {
+    const r = await gai('انت بتختار ستيكر مناسب لمعنى كلام. هتاخد الكلام وقايمة استيكرات برقم ووصف كل واحد. اختار الرقم اللي وصفه بيطابق معنى الكلام أو موضوعه بوضوح (مثلاً كلام عن الصلاة أو الدعاء يطابق ستيكر حد بيصلي أو بيدعي، وكلام عن الضحك يطابق ستيكر بيضحك). لو مفيش واحد مناسب بجد رجّع 0. رجّع رقم واحد بس من غير أي كلام.', 'الكلام: ' + String(text).slice(0, 400) + '\nالاستيكرات:\n' + list);
+    const n = parseInt(String(r).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/\d+/)?.[0]); if (!n || n > l.length) return null;
+    const x = l[n - 1]; if (lastMatched.get(jid) === x.id) return null; lastMatched.set(jid, x.id); console.log('STICKER MATCH', n, JSON.stringify(x.desc.slice(0, 60))); return x;
+  } catch (e) { console.error('match err', e.message); return null; }
+}
+async function sendMatched(sock, jid, m, text) { try { const x = await matchSticker(jid, text); if (x) { await sleep(900); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }); } } catch (e) { console.error('sendMatched err', e.message); } }
 async function toSticker(buf) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'st-'));
   const i = path.join(d, 'in'), o = path.join(d, 'o.webp');
@@ -637,7 +650,7 @@ async function describeMedia(buf, mime) {
   let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   if (!gk) return '';
   const q = 'انت عيون. اقرا الصورة دي كويس جداً. 1) لو فيها أي كلام مكتوب (عربي أو إنجليزي، حتى لو خط يد أو روشتة أو ستيكر عليه نص) انسخه حرفياً كله. 2) بعدها في سطر واحد قصير قول الصورة إيه بالظبط (شخص/أكل/حيوان/مكان/شاشة/ورقة...) من غير تخمين لو مش واضح. الصيغة: نص: ... | الصورة: ...';
-  for (const model of ['gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']) {
+  for (const model of ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-latest']) {
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: q }, { inlineData: { mimeType: mime, data: buf.toString('base64') } }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 500 } }), signal: AbortSignal.timeout(25000) });
       if (!r.ok) throw new Error(model + ' ' + r.status);
@@ -769,6 +782,7 @@ async function voiceSing(sock, jid, m, text) {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(ack + '[singing] ' + t, undefined, true, true);
     console.log('VOICE-SING engine fish chars', t.length, 'bytes', ogg.length);
     await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+    await sendMatched(sock, jid, m, t);
   } catch (e) { console.error('sing err', e.message); await say(sock, jid, m, t); }
 }
 const EXPL_RE = /اشرح|شرح|لخص|فهمني|وضح|ذاكر|درس|محاضر|اعرفني|عرفني/;
@@ -782,6 +796,7 @@ async function voiceChat(sock, jid, m, text) {
     await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg(t, undefined, true);
     console.log('VOICE-CHAT engine', globalThis.lastTts, 'chars', t.length, 'bytes', ogg.length);
     await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
+    await sendMatched(sock, jid, m, t);
   } catch (e) { console.error('tts err', e.message); await say(sock, jid, m, t); }
 }
 const VOICE_ASK = /بصوت|بالصوت|بصوتك|فويس|سجل/;
@@ -823,7 +838,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     } catch (e) { console.error('voice reply err', e.message); }
   } else st.lastVoice = false;
   if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
-  if (tag) { const x = stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
+  if (tag) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey, media = null) {
   heatOf(mkey, 1);
@@ -1271,7 +1286,7 @@ async function selftest() {
 }
 async function start() {
   await restoreState();
-  ensureBuiltin().catch(e => console.error('builtin err', e.message));
+  ensureBuiltin().catch(e => console.error('builtin err', e.message)).then(() => setTimeout(() => labelPool().catch(() => {}), 20000));
   const { state, saveCreds } = await useMultiFileAuthState('auth');
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({ version, auth: state, logger: log, printQRInTerminal: false, browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false });
