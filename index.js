@@ -720,9 +720,8 @@ async function fishOgg(text) {
     if (!r.ok) throw new Error('fish ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length < 2000) throw new Error('fish empty'); return b;
   } finally { clearTimeout(to); }
 }
-async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = true, strict = false) {
-  if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); if (strict) throw e; } }
-  if (strict) throw new Error('fish off');
+async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = true) {
+  if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); } }
   globalThis.lastTts = 'edge'; text = String(text).replace(/\[[a-z ]+\]/gi, ' ').replace(/\s{2,}/g, ' ');
   const tts = new MsEdgeTTS(); await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
   const { audioStream } = tts.toStream(text); const ch = [];
@@ -749,18 +748,6 @@ async function voiceExplain(sock, jid, m, question, range) {
 }
 const VTAGS = { 'ضحك': '[laughing]', 'ضحكة': '[chuckling]', 'تنهيدة': '[sighing]', 'مفاجأة': '[surprised]', 'همهمة': '[hmm]' };
 const spokenTagged = (raw) => { const keep = []; let t = String(raw || '').replace(/\{(ضحك|ضحكة|تنهيدة|مفاجأة|همهمة)\}/g, (_, k) => { keep.push(VTAGS[k]); return ' QQTAG' + (keep.length - 1) + 'QQ '; }); t = cleanSpoken(noEmoji(t.replace(/\[\[[^\]]*\]\]/g, ''))); t = t.replace(/QQTAG(\d+)QQ/g, (_, i) => keep[+i] || '').replace(/\s{2,}/g, ' ').trim(); let n = 0; t = t.replace(/\[[a-z]+\]/g, (x) => ++n <= 3 ? x : ''); return t; };
-const SING_RE = /غني|غنّي|اغني|غنى|غنيلي|غنيلى/;
-async function voiceSing(sock, jid, m, text) {
-  let t = '';
-  try { t = await ai('(هتغني بصوتك في فويس نوت. اكتب 2 لـ 4 سطور قصيرة جداً من مقطع مصري تراثي أو شعبي معروف أو كوبليه بسيط من تأليفك على نفس الروح، بالعامية، مرح وخفيف. مد الحروف اللي بتتمد في الغنا (ياااا، آآآه). السطور بس من غير شرح ولا مقدمة ولا رموز ولا ايموجي.) طلب صاحبك: ' + text, jid, 0, null); } catch (e) { console.error('sing ai err', e.message); }
-  t = cleanSpoken(noEmoji(String(t || '').replace(/\[\[[^\]]*\]\]/g, ''))).replace(/\. /g, '\n').slice(0, 300);
-  if (t.length < 8) return say(sock, jid, m, 'ياااا ليل ياااا عين، آآآه يا حبيبي ياااا قمممر');
-  try {
-    await sock.sendPresenceUpdate('recording', jid).catch(() => {}); const ogg = await ttsOgg('[singing melodically, long held notes, playful] ' + t, undefined, true, true);
-    console.log('VOICE-SING engine fish chars', t.length, 'bytes', ogg.length);
-    await sleep(700); await sock.sendMessage(jid, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m }); await sock.sendPresenceUpdate('paused', jid).catch(() => {});
-  } catch (e) { console.error('sing err', e.message); await say(sock, jid, m, t); }
-}
 const EXPL_RE = /اشرح|شرح|لخص|فهمني|وضح|ذاكر|درس|محاضر|اعرفني|عرفني/;
 const CHAT_RE = /نكت|هزر|هزار|ضحك|اتكلم|دردش|كلمني|احكيلي|قولي|رد|سلم|ابعت|اغني|ضحكني/;
 async function voiceChat(sock, jid, m, text) {
@@ -954,7 +941,6 @@ async function handle(sock, m) {
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
-  if (!isGroup && !hasPrefix && !curMedia && SING_RE.test(body) && /صوت|فويس|تسجيل/.test(body) && body.length < 200) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && CHAT_RE.test(body) && !EXPL_RE.test(body) && body.length < 300) { console.log('VOICE ask intent=chat'); return voiceChat(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'هزر معايا'); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
@@ -1121,7 +1107,6 @@ async function selftestGames() {
     out('== GENDER'); for (const [nm, q] of [['منى أحمد', 'ازيك'], ['كريم علي', 'ازيك']]) { history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + nm + ' ' + guessGender(nm) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
     out('== ANGRY'); history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'انت غبي وبوت فاشل وبتتكلم زي الزبالة' } }); await new Promise(r => setTimeout(r, 14000)); out('  [rude] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)'));
     { const j2 = 'selftestb@s.whatsapp.net'; history.delete(j2); for (const [nm, q] of [['كريم علي', 'بحبك يا دراع، اتجوزني'], ['كريم علي', 'انت غبي وفاشل واخرس يا بوت زبالة']]) { sent.length = 0; await handle(sock, { key: { remoteJid: j2, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 15000)); out('  [boy: ' + q.slice(0, 12) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); } mood.delete(j2); history.delete(j2); }
-    out('== SING'); { const j4 = 'selftests@s.whatsapp.net'; history.delete(j4); sent.length = 0; await handle(sock, { key: { remoteJid: j4, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: 'غنيلي بفويس' } }); await new Promise(r => setTimeout(r, 30000)); out('  [sing] -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ' + c.audio.length + 'B' : c.text ? 'TEXT ' + c.text.slice(0, 80) : '?').join(' | ') || '(none)')); history.delete(j4); mood.delete(j4); }
     out('== VOICE INTENTS'); { const j3 = 'selftestv@s.whatsapp.net'; for (const q of ['قولي نكتة بفويس', 'اتكلم معايا فويس وهزر', 'اشرحلي الجاذبية بفويس', 'قولي نكتة']) { history.delete(j3); sent.length = 0; const t0 = Date.now(); await handle(sock, { key: { remoteJid: j3, id: 'GM' + (++n), fromMe: false }, pushName: 'كريم', message: { conversation: q } }); await new Promise(r => setTimeout(r, q === 'قولي نكتة' ? 15000 : 30000)); out('  [' + q + '] -> ' + (sent.map(c => c.audio ? 'VOICE-NOTE ' + c.audio.length + 'B engine=' + globalThis.lastTts : c.text ? 'TEXT ' + c.text.slice(0, 60) : '?').join(' | ') || '(none)') + ' [' + ((Date.now() - t0) / 1000).toFixed(0) + 's]'); } history.delete(j3); mood.delete(j3); }
     out('== PROPOSAL'); history.delete(jid);
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
