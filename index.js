@@ -126,7 +126,8 @@ const lastReply = new Map();
 const history = new Map();
 const HIST_MAX = 14;
 function hist(key) { if (!history.has(key)) history.set(key, []); return history.get(key); }
-function pushHist(key, role, content) { const h = hist(key); h.push({ role, content: String(content).slice(0, 600) }); while (h.length > HIST_MAX) h.shift(); }
+const stripTags = (t) => String(t).replace(/\{[^{}\n]{1,20}\}/g, ' ').replace(/[ \t]+([،,.!؟?])/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
+function pushHist(key, role, content) { const h = hist(key); h.push({ role, content: stripTags(String(content).slice(0, 600)) }); while (h.length > HIST_MAX) h.shift(); }
 const OPEN_HINTS = ['ابدأ بالمعلومة على طول', 'ابدأ بتعليق خفيف', 'ابدأ بسؤال بسيط ورا الإجابة', 'ابدأ بكلمة مصرية مختلفة عن المعتاد', 'رد في جملتين بس', 'رد بجملة واحدة قصيرة'];
 const noEmoji = (t) => String(t).replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\ufe0f\u20e3]/gu, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -1249,6 +1250,7 @@ async function start() {
   const { state, saveCreds } = await useMultiFileAuthState('auth');
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({ version, auth: state, logger: log, printQRInTerminal: false, browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false });
+  { const _sm = sock.sendMessage.bind(sock); sock.sendMessage = (j, c, o) => { if (c && typeof c.text === 'string') c = { ...c, text: stripTags(c.text) }; if (c && typeof c.caption === 'string') c = { ...c, caption: stripTags(c.caption) }; return _sm(j, c, o); }; }
   sock.ev.on('creds.update', () => { saveCreds(); scheduleBackup(); });
   if (!sock.authState.creds.registered) {
     setTimeout(async () => {
