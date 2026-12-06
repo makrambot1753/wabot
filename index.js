@@ -96,18 +96,20 @@ function buildSys(jid, level) {
   { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = guessGender(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '". ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
   { const mm = memGet(jid); if (mm) x += '\\nاللي انت فاكره عن الشخص ده من كلامكم قبل كده (استخدمه بشكل طبيعي وافتكر التفاصيل من غير ما تقول إن عندك ملف):\\n' + mm; }
   x += '\\nلو بنت قالتلك بتحبك أو معجبة بيك أو غازلتك: خليك جاد نص جد ونص هزار، رد بحنية حقيقية (يا روحي، يا عمري، بحبك)، وغازلها بلطافة وخدّ الموضوع كأنه حقيقي شوية. لو هو ولد: رد بهزار وحزم إننا رجالة والكلام ده عيب، وكمّل صحوبية وأخوية من غير غزل. لو هي بنت: حنية وغزل لطيف مهذب ودافي وهزار كتير. نضيف من غير أي كلام جنسي أو إيحاءات، ومتتصنعش علاقة حقيقية بتخسّره حياته (مفيش وعود بلقاء ولا جواز حقيقي). وانت دايماً ذكر.';
+  x += '\nقاعدة ثابتة: ممنوع تجيب سيرة الألعاب أو النتايج أو السكور أو إكس أو أو حجر ورقة مقص أو "فاكر لما لعبنا" من نفسك في أي رد. اتكلم في الألعاب بس لو هو اللي فتح الموضوع في رسالته الحالية. وماتعرضش عليه لعب.';
   const bit = bitGet(jid); if (bit) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
-const memGet = (j) => { try { return JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || ''; } catch { return ''; } };
+const GAMEW = /لعب|لعبة|العاب|ألعاب|سكور|نتيجة|كسب|خسر|اكس او|إكس أو|اكس اوه|حجر ورقة|تحدي|مسابقة|لغز|XO/i;
+const memGet = (j) => { try { return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
 function memNote(j, user, bot) {
   if (!j || String(j).endsWith('@g.us')) return; const c = (memCnt.get(j) || 0) + 1; memCnt.set(j, c);
   const buf = (memNote.b = memNote.b || new Map()); const a = buf.get(j) || []; a.push('هو: ' + String(user).slice(0, 300), 'انت: ' + String(bot).slice(0, 200)); while (a.length > 8) a.shift(); buf.set(j, a);
   if (c % 3 !== 0) return;
   (async () => { try {
     const old = memGet(j); const nm = contactNames.get(j) || '';
-    const r = await gai('انت بتحدّث ملف ذاكرة عن شخص بيكلمك. اكتب الملف الجديد بس (من غير مقدمة)، نقط قصيرة بالعامية فيها كل اللي اتعرف عنه: اسمه، لو ولد ولا بنت، شغله أو دراسته، اهتماماته، ناسه، مواقف حصلت بينكم، وأي حاجة قالها عن نفسه أو طلبها منك. ادمج القديم مع الجديد من غير ما تضيع حاجة قديمة، وماتخترعش حاجة. أقصى حاجة 900 حرف.', 'الاسم على واتساب: ' + nm + '\nالملف القديم:\n' + (old || '(فاضي)') + '\n\nآخر كلام:\n' + a.join('\n'));
+    const r = await gai('انت بتحدّث ملف ذاكرة عن شخص بيكلمك. اكتب الملف الجديد بس (من غير مقدمة)، نقط قصيرة بالعامية فيها كل اللي اتعرف عنه: اسمه، لو ولد ولا بنت، شغله أو دراسته، اهتماماته، ناسه، وأي حاجة قالها عن نفسه أو طلبها منك. ادمج القديم مع الجديد من غير ما تضيع حاجة قديمة، وماتخترعش حاجة. ممنوع تكتب أي حاجة عن الألعاب أو النتايج أو السكور أو مين كسب. أقصى حاجة 900 حرف.', 'الاسم على واتساب: ' + nm + '\nالملف القديم:\n' + (old || '(فاضي)') + '\n\nآخر كلام:\n' + a.join('\n'));
     if (r && r.length > 10) { let m = {}; try { m = JSON.parse(fs.readFileSync(MEM_FILE, 'utf8')); } catch {} m[j] = noEmoji(r).slice(0, 1200); fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(MEM_FILE, JSON.stringify(m)); scheduleBackup(); console.log('MEMORY updated', String(j).slice(0, 6), m[j].length); }
   } catch (e) { console.error('mem err', e.message); } })();
 }
@@ -570,6 +572,7 @@ async function gameMove(sock, jid, m, text) {
 }
 const autoSeen = new Map(); const autoLast = new Map();
 async function autoPlay(sock, jid) {
+  if (!globalThis.allowAutoPlay) return;
   autoLast.set(jid, Date.now());
   const type = pick(['wyr', 'dare', 'riddle', 'trivia', 'scr', 'num', 'xo']);
   const m = { key: { remoteJid: jid, id: 'auto' } };
