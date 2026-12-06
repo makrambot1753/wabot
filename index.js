@@ -75,6 +75,14 @@ const MOOD_DIR = [
 const PERSONA_FILE = path.join('stickers', 'persona.json');
 const personaLoad = () => { try { return JSON.parse(fs.readFileSync(PERSONA_FILE, 'utf8')); } catch { return { tone: '', rules: [], phrases: [], samples: [], pwhash: '' }; } };
 const personaSave = (p) => { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(PERSONA_FILE, JSON.stringify(p, null, 1)); scheduleBackup(); };
+const contactNames = new Map();
+const F_NAMES = /^(ا?م[اى]نى|ايمان|إيمان|فاطمه|فاطمة|مريم|سارة|ساره|نور|نورهان|هدى|هنا|ندى|منة|منه|هبة|هبه|رحمة|رحمه|يارا|ياسمين|دعاء|اسماء|أسماء|آية|ايه|اية|اميرة|أميرة|امل|أمل|سلمى|شيماء|رنا|رانيا|داليا|دينا|مي|ميار|ملك|جنى|جني|لينا|ليلى|سما|بسمة|بسمه|حبيبة|حبيبه|خلود|رودينا|روان|ريم|زينب|سمر|سهر|سعاد|عائشة|عايشة|علا|غادة|فرح|كريمة|لمياء|مروة|مروه|نادية|نهى|نجلاء|هاجر|هند|وفاء|ولاء|ايناس|إيناس|اسراء|إسراء|تسنيم|جميلة|شهد|ميرنا|مارينا|مادونا|نيرة|نيرمين|نسمة|نسمه|سلوى|سلمي|ساندي|شروق|صفاء|ريهام|رشا|رحاب|دنيا|اية|امينة|أمينة|خديجة|حنان|حنين|عبير|فاتن|ليال|لجين|لارا|ماريا|منار|مها|ناديه|هالة|هاله|يسرا|sara|sarah|mariam|maryam|nour|noor|fatma|fatima|mona|yasmin|esraa|aya|salma|hana|nada|rana|dina|heba|mai|menna|jana|farah|laila|layla|lina|reem|rahma|nourhan|shahd|habiba|malak|mariem|marina|nermin|nesma|ghada|hagar|hajar|hend|amira|asmaa|alaa|doaa|eman|iman|mervat|nihal|noura|omnia|passant|radwa|rawan|reham|rasha|samar|sondos|sandy|shaimaa|shorouk|sama|tasneem|walaa|yara|zeinab|zainab|emy|amy|sally|ola)$/i;
+const M_NAMES = /^(محمد|احمد|أحمد|محمود|مصطفى|مصطفي|علي|عمر|عمرو|حسن|حسين|ابراهيم|إبراهيم|اسلام|إسلام|يوسف|كريم|خالد|طارق|ياسر|هشام|وليد|سعيد|سامي|رامي|رمضان|عبدالله|عبد|مكرم|مينا|مارك|بيشوي|كيرلس|شنودة|ايهاب|إيهاب|اسامة|أسامة|انس|أنس|ادم|آدم|زياد|مازن|فارس|حمزة|حمزه|بلال|بشير|تامر|جمال|حازم|حاتم|رضا|زكريا|سيف|شريف|صلاح|صالح|عادل|عاطف|عصام|عماد|عاصم|فادي|فتحي|فؤاد|قاسم|ماجد|مجدي|مدحت|مروان|معتز|منصور|مؤمن|نادر|ناصر|نبيل|هاني|وائل|يحيى|يحيي|ayman|mohamed|mohammed|muhammad|mohammad|ahmed|ahmad|mahmoud|mostafa|mustafa|ali|omar|amr|hassan|hussein|ibrahim|islam|youssef|yousef|karim|khaled|tarek|yasser|hesham|waleed|said|sami|ramy|ramadan|abdullah|abdel|abdelrahman|makram|mina|mark|ehab|osama|anas|adam|ziad|mazen|fares|hamza|bilal|tamer|gamal|hazem|hatem|reda|seif|sherif|salah|adel|essam|emad|fady|fathy|maged|medhat|marwan|moataz|nader|nasser|nabil|hany|wael|yahya|mido|zizo|hady|hadi|kareem|abdo|mo|tony|george|peter|michael|john|david|ahmed)$/i;
+function guessGender(full) {
+  const parts = String(full).replace(/[^\u0600-\u06FFa-zA-Z ]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!parts.length) return '';
+  const f = parts[0].replace(/[\u064B-\u0652]/g, '');
+  if (F_NAMES.test(f)) return 'f'; if (M_NAMES.test(f)) return 'm'; return '';
+}
 function buildSys(jid, level) {
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
@@ -84,6 +92,7 @@ function buildSys(jid, level) {
   if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
   x += '\nلو حد هزر معاك في الخطوبة أو الجواز أو طلب إيدك: العب معاه بدفا وخفة دم مصرية. اقبل بالهزار، ورد عليه بقفشات عن المهر والشبكة وأهله وأمه وقعدة العيلة، وكمّل النكتة طول ما هو مكمّلها وافتكر اللي اتقال في الشات. نضيف تماماً، من غير أي إيحاء ولا كلام جنسي، ومتتصرفش كأنها علاقة حقيقية برا الهزار. ولو الموقف يستاهل اهزر إنك ذكاء اصطناعي (مثلاً المهر شحن ولا الشبكة باقة نت) بس من غير تقرير ولا شرح.';
   x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
+  { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = guessGender(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '". ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
   const bit = bitGet(jid); if (bit) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   return x;
 }
@@ -815,6 +824,7 @@ async function handle(sock, m) {
   if (!msg) return;
   let inner = msg.ephemeralMessage?.message || msg; inner = inner.viewOnceMessage?.message || inner.viewOnceMessageV2?.message || inner.documentWithCaptionMessage?.message || inner;
   m._owner = await checkOwner(sock, m);
+  if (m.pushName && !m.key.fromMe) contactNames.set(m.key.remoteJid, m.pushName);
   console.log('KEY', JSON.stringify({ rj: m.key.remoteJid, rjAlt: m.key.remoteJidAlt, p: m.key.participant, pAlt: m.key.participantAlt, spn: m.senderPn, name: m.pushName }), 'owner=' + m._owner);
   let curMedia = null;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
@@ -1048,6 +1058,7 @@ async function selftestGames() {
     out('== AKI'); await say('.اسالني'); for (const a of ['ايوه', 'لا', 'ممكن', 'ايوه']) await say(a); await say('.وقف'); out('aki ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
     out('== TRIVIA'); await say('.معلومات'); for (let k = 0; k < 12 && gstate.get(jid)?.type === 'tr'; k++) { const g = gstate.get(jid); await say(k % 2 ? 'x' : g.a[0]); } out('tr ended: ' + (gstate.get(jid) ? 'NO' : 'yes'));
     out('== LIST'); await say('.العاب');
+    out('== GENDER'); for (const [nm, q] of [['منى أحمد', 'ازيك'], ['كريم علي', 'ازيك']]) { history.delete(jid); sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, pushName: nm, message: { conversation: q } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + nm + ' ' + guessGender(nm) + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
     out('== PROPOSAL'); history.delete(jid);
     for (const t of ['تتجوزيني؟', 'طب والمهر كام؟', 'وبابا هيقول ايه؟']) { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: t } }); await new Promise(r => setTimeout(r, 14000)); out('  [' + t + '] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)').replace(/\n/g, ' | ')); }
     { sent.length = 0; await handle(sock, { key: { remoteJid: jid, id: 'GM' + (++n), fromMe: false }, message: { conversation: 'انت ولد ولا بنت؟' } }); await new Promise(r => setTimeout(r, 14000)); out('  [gender] -> ' + (sent.filter(c => c.text).map(c => c.text).join(' / ') || '(none)')); }
