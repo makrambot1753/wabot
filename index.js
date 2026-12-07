@@ -854,6 +854,7 @@ async function voiceChat(sock, jid, m, text) {
 const VOICE_ASK = /بصوت|بالصوت|بصوتك|فويس|سجل/;
 const PRELINES = ['ثواني', 'عليا', 'حاضر', 'دقيقة', 'خلصانة', 'لحظة', 'استنى بس', 'حاضر يا سيدي'];
 async function converse(sock, jid, m, text, mkey, media = null) {
+  if (String(jid).endsWith('@g.us')) console.log('CONVERSE group', JSON.stringify(String(text).slice(0, 60)));
   const st = heatOf(mkey, 0); let level = levelOf(st);
   if (!String(jid).endsWith('@g.us') && level <= 1 && !gstate.get(jid) && Math.random() < 0.28) { try { sock.sendMessage(jid, { text: pick(PRELINES) }).catch(() => {}); } catch (e) {} }
   if (level >= 1) st.wasHot = true;
@@ -872,6 +873,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   if (hadMedia) text += MEDIA_DIR;
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
   if (hadMedia && /^[\s\p{P}]*(جاهز|تمام|تم|اتحفظ|وصلني|ماشي|اوكي|ok)?[\s\p{P}]*$/iu.test(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').trim())) { console.log('MEDIA filler retry'); try { out = await ai(text + '\n[ردك السابق كان فاضي أو تأكيد بس. اكتب دلوقتي رد حقيقي على محتوى المرفق]', jid, level, media); } catch {} }
+  console.log('SENDPATH', JSON.stringify({ grp: String(jid).endsWith('@g.us'), cleanLen: String(out || '').replace(/\[\[[^\]]*\]\]/g, '').trim().length, tag: null, model: lastModelUsed }));
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
   let clean = out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\[ستيكر[^\]]*\]/g, '').trim();
@@ -894,7 +896,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
       }
     } catch (e) { console.error('voice reply err', e.message); }
   } else st.lastVoice = false;
-  if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed); await sock.sendMessage(jid, { text: clean }, { quoted: m }); }
+  if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed, 'grp=' + String(jid).endsWith('@g.us')); try { await sock.sendMessage(jid, { text: clean }, { quoted: m }); console.log('SENT ok', clean.length); } catch (e) { console.log('SEND ERR', String(e.message).slice(0, 200)); } }
   if (tag) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey, media = null) {
@@ -1030,7 +1032,7 @@ async function handle(sock, m) {
     if (GROUP_MODE === 'off') return;
     if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned) return;
     const gl = groupLast.get(jid) || 0;
-    if (Date.now() - gl < 20000) { console.log('GROUP cooldown skip'); return; }
+    if (Date.now() - gl < 8000) { console.log('GROUP cooldown skip', Date.now() - gl); return; }
   }
   if (!isGroup) autoSeen.set(jid, Date.now());
   { const mv = hasPrefix ? body.slice(1).trim() : body; const known = hasPrefix && ALIAS[mv.split(/\s+/)[0].toLowerCase()];
