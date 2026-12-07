@@ -54,6 +54,14 @@ if (process.env.PORT) {
       setTimeout(() => scheduleBackup(), 500);
       return;
     }
+    if (u.pathname === '/fixsessions' && u.searchParams.get('t') === tk) {
+      r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); r.end('clearing sessions');
+      let n = 0; try { for (const f of fs.readdirSync('auth')) { if (f === 'creds.json') continue; if (/^session-|^sender-key-|^app-state-sync-key-|^pre-key-/.test(f)) { fs.rmSync(path.join('auth', f), { force: true }); n++; } } } catch (e) { console.error('fixsessions err', e.message); }
+      console.log('SESSIONS CLEARED', n);
+      try { globalThis.curSock?.end?.(new Error('fixsessions')); } catch {}
+      setTimeout(() => { start().catch(e => console.error('fix start err', e.message)); }, 1500);
+      return;
+    }
     if (u.pathname === '/paircode' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end(globalThis.pairCode || 'none'); }
     if (u.pathname === '/status' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ ids: (() => { try { return (globalThis.curSock?.user ? [String(globalThis.curSock.user.id||'').split(':')[0], String(globalThis.curSock.user.lid||''), String(globalThis.myLid||'')] : [String(globalThis.myLid||'')]); } catch { return []; } })(), inbox: (globalThis.inbox || []).slice(-12), groupMode: GROUP_MODE, waUp: !!globalThis.waUp, downSince: globalThis.waDownSince || 0, lastInbound: globalThis.lastInbound || 0, starting: !!globalThis.starting, up: Math.round(process.uptime()) })); return; }
     if (u.pathname === '/probe' && u.searchParams.get('t') === tk) { const q = u.searchParams.get('q') || 'ازيك'; const j = u.searchParams.get('jid') || '201114209242@s.whatsapp.net'; const pn = u.searchParams.get('name'); if (pn) contactNames.set(j, pn); lastText.set(j, q); const mm = memGet(j); const diag = 'MEM=' + (mm ? mm.length : 0) + ' HIT=' + (mm && memHit(mm, q) ? 'yes' : 'no'); r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); ai(q, j, 0, null).then(t => r.end(String(t) + '\n--- ' + diag)).catch(e => r.end('ERR ' + e.message)); return; }
