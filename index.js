@@ -65,6 +65,7 @@ const PHONE = process.env.BOT_PHONE || '201105331753';
 const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
 const GROUP_MODE = process.env.GROUP_MODE || 'mention';
+if (process.env.BOT_LID) globalThis.myLid = String(process.env.BOT_LID); else if (!globalThis.myLid) globalThis.myLid = '246527482142949';
 const groupLast = new Map();
 const groupCtx = new Map();
 function groupPush(gj, name, txt) { try { const a = groupCtx.get(gj) || []; a.push({ n: String(name || '').slice(0, 24), t: String(txt || '').slice(0, 160), at: Date.now() }); const cut = Date.now() - 90 * 60 * 1000; while (a.length > 25 || (a.length && a[0].at < cut)) a.shift(); groupCtx.set(gj, a); } catch {} }
