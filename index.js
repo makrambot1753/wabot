@@ -55,7 +55,7 @@ if (process.env.PORT) {
       return;
     }
     if (u.pathname === '/paircode' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end(globalThis.pairCode || 'none'); }
-    if (u.pathname === '/status' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ inbox: (globalThis.inbox || []).slice(-12), groupMode: GROUP_MODE, waUp: !!globalThis.waUp, downSince: globalThis.waDownSince || 0, lastInbound: globalThis.lastInbound || 0, starting: !!globalThis.starting, up: Math.round(process.uptime()) })); return; }
+    if (u.pathname === '/status' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ ids: (() => { try { return (globalThis.curSock?.user ? [String(globalThis.curSock.user.id||'').split(':')[0], String(globalThis.curSock.user.lid||''), String(globalThis.myLid||'')] : [String(globalThis.myLid||'')]); } catch { return []; } })(), inbox: (globalThis.inbox || []).slice(-12), groupMode: GROUP_MODE, waUp: !!globalThis.waUp, downSince: globalThis.waDownSince || 0, lastInbound: globalThis.lastInbound || 0, starting: !!globalThis.starting, up: Math.round(process.uptime()) })); return; }
     if (u.pathname === '/probe' && u.searchParams.get('t') === tk) { const q = u.searchParams.get('q') || 'ازيك'; const j = u.searchParams.get('jid') || '201114209242@s.whatsapp.net'; const pn = u.searchParams.get('name'); if (pn) contactNames.set(j, pn); lastText.set(j, q); const mm = memGet(j); const diag = 'MEM=' + (mm ? mm.length : 0) + ' HIT=' + (mm && memHit(mm, q) ? 'yes' : 'no'); r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); ai(q, j, 0, null).then(t => r.end(String(t) + '\n--- ' + diag)).catch(e => r.end('ERR ' + e.message)); return; }
     if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : u.searchParams.get('only') === 'group' ? selftestGroup() : u.searchParams.get('only') === 'games' ? selftestGames() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
@@ -1015,7 +1015,7 @@ async function handle(sock, m) {
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || inner.videoMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
-  const _ids = (() => { const out = new Set(); const u = globalThis.curSock?.user || {}; const add = (v) => { const x = String(v || '').split('@')[0].split(':')[0]; if (/^\d{6,}$/.test(x)) out.add(x); }; add(u.id); add(u.lid); try { add(globalThis.curSock?.authState?.creds?.me?.id); add(globalThis.curSock?.authState?.creds?.me?.lid); } catch {} out.add(me); return [...out]; })();
+  const _ids = (() => { const out = new Set(); const u = globalThis.curSock?.user || {}; const add = (v) => { const x = String(v || '').split('@')[0].split(':')[0]; if (/^\d{6,}$/.test(x)) out.add(x); }; add(u.id); add(u.lid); add(globalThis.myLid); try { add(globalThis.curSock?.authState?.creds?.me?.id); add(globalThis.curSock?.authState?.creds?.me?.lid); } catch {} out.add(me); return [...out]; })();
   const _mj = ctx?.mentionedJid || [];
   const mentioned = _mj.some(j => _ids.some(id => String(j).includes(id))) || _ids.some(id => text.includes('@' + id)) || !!(ctx && _ids.some(id => String(ctx.participant || '').includes(id))) || /دراع/.test(text);
   if (isGroup) console.log('GROUPCHK', JSON.stringify({ mj: _mj.slice(0, 4), ids: _ids, mentioned, replyTo: String(ctx?.participant || '') }));
@@ -1381,11 +1381,12 @@ async function start() {
 }
 async function start0() {
   await restoreState();
+  try { const l = fs.readFileSync('stickers/botlid.txt', 'utf8').trim(); if (l) { globalThis.myLid = l; console.log('BOT LID loaded', l); } } catch {}
   ensureBuiltin().catch(e => console.error('builtin err', e.message)).then(() => setTimeout(() => labelPool().catch(() => {}), 20000));
   const { state, saveCreds } = await useMultiFileAuthState('auth');
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({ version, auth: state, logger: log, printQRInTerminal: false, browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false });
-  { const _sm = sock.sendMessage.bind(sock); sock.sendMessage = (j, c, o) => { if (c && typeof c.text === 'string') c = { ...c, text: stripTags(c.text) }; if (c && typeof c.caption === 'string') c = { ...c, caption: stripTags(c.caption) }; return _sm(j, c, o); }; }
+  { const _sm = sock.sendMessage.bind(sock); sock.sendMessage = async (j, c, o) => { if (c && typeof c.text === 'string') c = { ...c, text: stripTags(c.text) }; if (c && typeof c.caption === 'string') c = { ...c, caption: stripTags(c.caption) }; const r = await _sm(j, c, o); try { const id = r && r.key && r.key.id; if (id) { const st = (globalThis.sentIds = globalThis.sentIds || new Set()); st.add(id); if (st.size > 300) globalThis.sentIds = new Set([...st].slice(-150)); } } catch {} return r; }; }
   sock.ev.on('creds.update', () => { saveCreds(); scheduleBackup(); });
   if (!sock.authState.creds.registered) {
     setTimeout(async () => {
@@ -1426,6 +1427,7 @@ async function start0() {
     if (type !== 'notify') return;
     globalThis.lastInbound = Date.now();
     for (const m of messages) {
+      if (globalThis.sentIds && m.key.id && globalThis.sentIds.has(m.key.id)) { const l = String(m.key.participant || '').split('@')[0]; if (/^\d{6,}$/.test(l) && globalThis.myLid !== l) { globalThis.myLid = l; try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync('stickers/botlid.txt', l); } catch {} console.log('BOT LID learned', l); } continue; }
       if (m.key.fromMe || m.key.remoteJid === 'status@broadcast') continue;
       const mid = m.key.remoteJid + '|' + m.key.id; const seen = (globalThis.seenMsg = globalThis.seenMsg || new Map());
       if (seen.has(mid)) { console.log('DUP message skipped', String(m.key.id).slice(0, 8)); continue; }
