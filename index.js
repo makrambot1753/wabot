@@ -57,13 +57,15 @@ if (process.env.PORT) {
     if (u.pathname === '/paircode' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end(globalThis.pairCode || 'none'); }
     if (u.pathname === '/status' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ waUp: !!globalThis.waUp, downSince: globalThis.waDownSince || 0, lastInbound: globalThis.lastInbound || 0, starting: !!globalThis.starting, up: Math.round(process.uptime()) })); return; }
     if (u.pathname === '/probe' && u.searchParams.get('t') === tk) { const q = u.searchParams.get('q') || 'ازيك'; const j = u.searchParams.get('jid') || '201114209242@s.whatsapp.net'; lastText.set(j, q); const mm = memGet(j); const diag = 'MEM=' + (mm ? mm.length : 0) + ' HIT=' + (mm && memHit(mm, q) ? 'yes' : 'no'); r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); ai(q, j, 0, null).then(t => r.end(String(t) + '\n--- ' + diag)).catch(e => r.end('ERR ' + e.message)); return; }
-    if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : u.searchParams.get('only') === 'games' ? selftestGames() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
+    if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : u.searchParams.get('only') === 'group' ? selftestGroup() : u.searchParams.get('only') === 'games' ? selftestGames() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
 }
 
 const PHONE = process.env.BOT_PHONE || '201105331753';
 const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
+const GROUP_MODE = process.env.GROUP_MODE || 'mention';
+const groupLast = new Map();
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const log = pino({ level: 'silent' });
 let dl = (...a) => downloadMediaMessage(...a);
@@ -948,7 +950,7 @@ async function handle(sock, m) {
   if (!msg) return;
   let inner = msg.ephemeralMessage?.message || msg; inner = inner.viewOnceMessage?.message || inner.viewOnceMessageV2?.message || inner.documentWithCaptionMessage?.message || inner;
   m._owner = await checkOwner(sock, m);
-  if (m.pushName && !m.key.fromMe) contactNames.set(m.key.remoteJid, m.pushName);
+  if (m.pushName && !m.key.fromMe) { contactNames.set(m.key.remoteJid, m.pushName); if (String(m.key.remoteJid).endsWith('@g.us') && m.key.participant) contactNames.set(m.key.remoteJid + '|' + m.key.participant, m.pushName); }
   console.log('KEY', JSON.stringify({ rj: m.key.remoteJid, rjAlt: m.key.remoteJidAlt, p: m.key.participant, pAlt: m.key.participantAlt, spn: m.senderPn, name: m.pushName }), 'owner=' + m._owner);
   let curMedia = null;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
@@ -1001,12 +1003,18 @@ async function handle(sock, m) {
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || inner.videoMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
-  const mentioned = (ctx?.mentionedJid || []).some(j => j.startsWith(me));
+  const _botJid = me + '@s.whatsapp.net';
+  const mentioned = (ctx?.mentionedJid || []).some(j => j.startsWith(me)) || !!(ctx && String(ctx.participant || '').startsWith(me)) || new RegExp('دراع|' + me).test(text);
   const reply = (t) => { t = noEmoji(t); console.log('REPLY', JSON.stringify(t.slice(0, 120))); return sock.sendMessage(jid, { text: t }, { quoted: m }); };
   let body = text.replace(new RegExp('@' + me, 'g'), '').trim();
   const hasPrefix = /^[.!\/]/.test(body);
   console.log('MSG', isGroup ? 'group' : 'dm', JSON.stringify(body.slice(0, 80)));
-  if (isGroup && !hasPrefix && !mentioned) return;
+  if (isGroup) {
+    if (GROUP_MODE === 'off') return;
+    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned) return;
+    const gl = groupLast.get(jid) || 0;
+    if (Date.now() - gl < 20000) { console.log('GROUP cooldown skip'); return; }
+  }
   if (!isGroup) autoSeen.set(jid, Date.now());
   { const mv = hasPrefix ? body.slice(1).trim() : body; const known = hasPrefix && ALIAS[mv.split(/\s+/)[0].toLowerCase()];
     if (gstate.get(jid) && !known && mv) { if (await gameMove(sock, jid, m, mv)) return; } }
@@ -1024,6 +1032,7 @@ async function handle(sock, m) {
   if (casual && Math.random() < 0.6) { await sleep(800 + Math.random() * 1500); return react(reactionFor(body)); }
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
+  if (isGroup) groupLast.set(jid, Date.now());
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
   if (!isGroup && !hasPrefix && !curMedia && (/^\s*(ممكن |يلا |طب |لو سمحت )?(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (body.length < 80 && (/(^|\s)(اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (/(^|\s)غني(\s|$)/.test(body) && /فويس|ريكورد|صوت/.test(body))))) && body.length < 400) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
@@ -1142,6 +1151,21 @@ async function handle(sock, m) {
 }
 
 
+async function selftestGroup() {
+  const out = (t) => { globalThis.stOut += t + '\n'; console.log('ST', t); };
+  const jid = '120363000000000001@g.us';
+  const sent = [];
+  const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async () => {}, sendMessage: async (j, c) => { sent.push(c); return {}; } };
+  const show = (arr) => arr.map(c => c.text ? 'TEXT: ' + c.text.slice(0, 110) : c.sticker ? 'STICKER' : c.audio ? 'VOICE' : c.react ? 'REACT' : '?').join(' | ') || '(silence)';
+  const mk = (txt, p, o = {}) => ({ key: { remoteJid: jid, id: 'G' + Math.random().toString(36).slice(2, 8), participant: p, fromMe: false }, pushName: o.name || 'منى أحمد', message: o.mention ? { extendedTextMessage: { text: txt, contextInfo: { mentionedJid: ['201105331753@s.whatsapp.net'] } } } : { conversation: txt } });
+  try {
+    sent.length = 0; groupLast.delete(jid); await handle(sock, mk('انا رايح مشوار دلوقتي', '201000000001@s.whatsapp.net')); await new Promise(r => setTimeout(r, 4000)); out('[group not addressed] -> ' + show(sent));
+    sent.length = 0; groupLast.delete(jid); await handle(sock, mk('@201105331753 ازيك يا دراع', '201000000001@s.whatsapp.net', { mention: true })); await new Promise(r => setTimeout(r, 16000)); out('[group mentioned] -> ' + show(sent));
+    sent.length = 0; groupLast.delete(jid); await handle(sock, mk('.العاب', '201000000001@s.whatsapp.net')); await new Promise(r => setTimeout(r, 5000)); out('[group command] -> ' + show(sent));
+    sent.length = 0; groupLast.delete(jid); await handle(sock, mk('@201105331753 انا اسمي كريم وبلعب كورة', '201000000002@s.whatsapp.net', { mention: true, name: 'كريم علي' })); await new Promise(r => setTimeout(r, 16000)); out('[group second sender] -> ' + show(sent));
+  } catch (e) { out('GROUP ERR ' + e.message); }
+  out('GROUP DONE');
+}
 async function selftestVision() {
   const out = (x) => { globalThis.stOut = (globalThis.stOut || '') + x + '\n'; console.log('ST', x); };
   const sent = []; const sock = { user: { id: '201105331753:1@s.whatsapp.net' }, updateMediaMessage: async () => {}, sendPresenceUpdate: async () => {}, sendMessage: async (j, c) => { sent.push(c); return {}; } };
