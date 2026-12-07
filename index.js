@@ -1042,7 +1042,7 @@ async function handle(sock, m) {
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   if (isGroup) groupLast.set(jid, Date.now());
-  { const _t = nrm(body); if (_t && _t.length < 120) { const c = /انا بنت|انا مش ولد|انا ست|انا مره|انا انثى|انا بنت مش|كلمني كمؤنث|انا مامه/.test(_t) ? 'f' : /انا ولد|انا مش بنت|انا راجل|انا شاب|انا ذكر|كلمني كمذكر|انا ادمي/.test(_t) ? 'm' : ''; if (c) genSet(mkey, c); } }
+  { const _t = nrm(body); if (_t && _t.length < 120) { const c = /انا بنت|انا مش ولد|انا ست|انا مره|انا انثى|انا بنت مش|كلمني كمؤنث|كلمني بصيغه المؤنث|بصيغه مؤنث|انا مامه/.test(_t) ? 'f' : /انا ولد|انا مش بنت|انا راجل|انا شاب|انا ذكر|كلمني كمذكر|كلمني بصيغه المذكر|بصيغه مذكر|انا ادمي/.test(_t) ? 'm' : ''; if (c) genSet(mkey, c); } }
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
   if (!isGroup && !hasPrefix && !curMedia && (/^\s*(ممكن |يلا |طب |لو سمحت )?(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (body.length < 80 && (/(^|\s)(اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (/(^|\s)غني(\s|$)/.test(body) && /فويس|ريكورد|صوت/.test(body))))) && body.length < 400) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
