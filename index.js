@@ -1031,8 +1031,9 @@ async function handle(sock, m) {
   if (isGroup) {
     if (GROUP_MODE === 'off') return;
     if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned) return;
-    const gl = groupLast.get(jid) || 0;
-    if (Date.now() - gl < 8000) { console.log('GROUP cooldown skip', Date.now() - gl); return; }
+    const _addressed = hasPrefix || mentioned;
+    if (_addressed) console.log('GROUP addressed, no cooldown');
+    else { const gl = groupLast.get(jid) || 0; if (Date.now() - gl < 8000) { console.log('GROUP cooldown skip', Date.now() - gl); return; } }
   }
   if (!isGroup) autoSeen.set(jid, Date.now());
   { const mv = hasPrefix ? body.slice(1).trim() : body; const known = hasPrefix && ALIAS[mv.split(/\s+/)[0].toLowerCase()];
