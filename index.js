@@ -19,6 +19,7 @@ const HF_TOKEN = process.env.HF_TOKEN || '';
 const HF_DATASET = process.env.HF_DATASET || '';
 const SELF_URL = process.env.SELF_URL || '';
 async function restoreState() {
+  if (globalThis.noRestore) { console.log('RESTORE SKIPPED (repair mode)'); return; }
   if (!HF_TOKEN || !HF_DATASET || fs.existsSync('auth/creds.json')) return;
   try {
     const r = await fetch('https://huggingface.co/datasets/' + HF_DATASET + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
@@ -43,6 +44,17 @@ function scheduleBackup() {
 }
 if (process.env.PORT) {
   http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-');
+    if (u.pathname === '/repair' && u.searchParams.get('t') === tk) {
+      r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); r.end('repairing');
+      globalThis.noRestore = true; globalThis.waUp = false; globalThis.pairCode = '';
+      try { globalThis.curSock?.end?.(new Error('repair')); } catch {}
+      try { fs.rmSync('auth', { recursive: true, force: true }); } catch {}
+      try { fs.mkdirSync('auth', { recursive: true }); } catch {}
+      setTimeout(() => { start().catch(e => console.error('repair start err', e.message)); }, 2000);
+      setTimeout(() => scheduleBackup(), 500);
+      return;
+    }
+    if (u.pathname === '/paircode' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end(globalThis.pairCode || 'none'); }
     if (u.pathname === '/status' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ waUp: !!globalThis.waUp, downSince: globalThis.waDownSince || 0, lastInbound: globalThis.lastInbound || 0, starting: !!globalThis.starting, up: Math.round(process.uptime()) })); return; }
     if (u.pathname === '/probe' && u.searchParams.get('t') === tk) { const q = u.searchParams.get('q') || 'ازيك'; const j = u.searchParams.get('jid') || '201114209242@s.whatsapp.net'; lastText.set(j, q); const mm = memGet(j); const diag = 'MEM=' + (mm ? mm.length : 0) + ' HIT=' + (mm && memHit(mm, q) ? 'yes' : 'no'); r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); ai(q, j, 0, null).then(t => r.end(String(t) + '\n--- ' + diag)).catch(e => r.end('ERR ' + e.message)); return; }
     if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : u.searchParams.get('only') === 'games' ? selftestGames() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
@@ -1336,6 +1348,7 @@ async function start0() {
     setTimeout(async () => {
       try {
         const code = await sock.requestPairingCode(PHONE);
+        globalThis.pairCode = code;
         fs.writeFileSync('pairing_code.txt', code + '\n');
         console.log('PAIRING_CODE', code);
       } catch (e) { console.error('pair err', e.message); }
