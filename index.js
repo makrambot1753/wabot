@@ -1012,8 +1012,10 @@ async function handle(sock, m) {
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || inner.videoMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
-  const _botJid = me + '@s.whatsapp.net';
-  const mentioned = (ctx?.mentionedJid || []).some(j => j.startsWith(me)) || !!(ctx && String(ctx.participant || '').startsWith(me)) || new RegExp('دراع|' + me).test(text);
+  const _ids = (() => { const out = new Set(); const u = globalThis.curSock?.user || {}; const add = (v) => { const x = String(v || '').split('@')[0].split(':')[0]; if (/^\d{6,}$/.test(x)) out.add(x); }; add(u.id); add(u.lid); try { add(globalThis.curSock?.authState?.creds?.me?.id); add(globalThis.curSock?.authState?.creds?.me?.lid); } catch {} out.add(me); return [...out]; })();
+  const _mj = ctx?.mentionedJid || [];
+  const mentioned = _mj.some(j => _ids.some(id => String(j).includes(id))) || _ids.some(id => text.includes('@' + id)) || !!(ctx && _ids.some(id => String(ctx.participant || '').includes(id))) || /دراع/.test(text);
+  if (isGroup) console.log('GROUPCHK', JSON.stringify({ mj: _mj.slice(0, 4), ids: _ids, mentioned, replyTo: String(ctx?.participant || '') }));
   const reply = (t) => { t = noEmoji(t); console.log('REPLY', JSON.stringify(t.slice(0, 120))); return sock.sendMessage(jid, { text: t }, { quoted: m }); };
   let body = text.replace(new RegExp('@' + me, 'g'), '').trim();
   const hasPrefix = /^[.!\/]/.test(body);
