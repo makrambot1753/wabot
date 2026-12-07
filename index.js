@@ -397,6 +397,14 @@ async function gai(sys, user) {
   };
   const p = aiChain.then(run1); aiChain = p.catch(() => {}); return p;
 }
+function cleanName(n) {
+  let t = noEmoji(String(n || '')).replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[0-9_@#|+*~^=<>\[\]{}\/\\-]+/g, ' ').replace(/[.،,]+\s*$/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const words = t.split(' ').filter(w => w.length >= 2 && !/^[\u0600-\u06FFa-zA-Z]$/.test(w));
+  if (!words.length) return '';
+  if (t.replace(/\s/g, '').length < 3) return '';
+  return words.slice(0, 3).join(' ');
+}
 const whoOf = (m) => { const id = (m.key.participant || m.key.remoteJid).split('@')[0]; return [id, m.pushName || id.slice(-4)]; };
 async function gsay(sock, jid, m, t, quoted = true) {
   t = noEmoji(t); await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1500 + Math.random() * 2000); console.log('REPLY', JSON.stringify(t.slice(0, 120))); pushHist(jid, 'assistant', t);
@@ -965,7 +973,7 @@ async function handle(sock, m) {
   if (!msg) return;
   let inner = msg.ephemeralMessage?.message || msg; inner = inner.viewOnceMessage?.message || inner.viewOnceMessageV2?.message || inner.documentWithCaptionMessage?.message || inner;
   m._owner = await checkOwner(sock, m);
-  if (m.pushName && !m.key.fromMe) { contactNames.set(m.key.remoteJid, m.pushName); if (String(m.key.remoteJid).endsWith('@g.us') && m.key.participant) contactNames.set(m.key.remoteJid + '|' + m.key.participant, m.pushName); }
+  if (m.pushName && !m.key.fromMe) { const _cn = cleanName(m.pushName); if (_cn) { contactNames.set(m.key.remoteJid, _cn); if (String(m.key.remoteJid).endsWith('@g.us') && m.key.participant) contactNames.set(m.key.remoteJid + '|' + m.key.participant, _cn); } }
   console.log('KEY', JSON.stringify({ rj: m.key.remoteJid, rjAlt: m.key.remoteJidAlt, p: m.key.participant, pAlt: m.key.participantAlt, spn: m.senderPn, name: m.pushName }), 'owner=' + m._owner);
   let curMedia = null;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
@@ -1056,7 +1064,7 @@ async function handle(sock, m) {
   { const _t = nrm(body); if (_t && _t.length < 120) { const c = /انا بنت|انا مش ولد|انا ست|انا مره|انا انثى|انا بنت مش|كلمني كمؤنث|كلمني بصيغه المؤنث|بصيغه مؤنث|انا مامه/.test(_t) ? 'f' : /انا ولد|انا مش بنت|انا راجل|انا شاب|انا ذكر|كلمني كمذكر|كلمني بصيغه المذكر|بصيغه مذكر|انا ادمي/.test(_t) ? 'm' : ''; if (c) genSet(mkey, c); } }
   lastText.set(jid, body);
   if (!isGroup && !hasPrefix && !curMedia && /^(ب?(الصوت|صوت|فويس|الفويس|صوتك)|بالفويس)[\s.!؟?]*$/.test(body)) { const la = [...hist(jid)].reverse().find(x => x.role === 'assistant' && x.content && x.content.length > 15); console.log('VOICE ask (bare)'); return voiceExplain(sock, jid, m, la && !(lastStudy.get(jid) && Date.now() - lastStudy.get(jid).at < 1800e3) ? 'قول الكلام ده بصوتك بشكل مختصر ومسموع: ' + la.content.slice(0, 600) : 'اشرح الدرس', null); }
-  if (!isGroup && !hasPrefix && !curMedia && (/^\s*(ممكن |يلا |طب |لو سمحت )?(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (body.length < 80 && (/(^|\s)(اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (/(^|\s)غني(\s|$)/.test(body) && /فويس|ريكورد|صوت/.test(body))))) && body.length < 400) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
+  if ((!isGroup || mentioned) && !hasPrefix && !curMedia && (/^\s*(ممكن |يلا |طب |لو سمحت )?(غني|غنّي|اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (body.length < 80 && (/(^|\s)(اغني|غنيلي|غنيلى|غنّيلي)(\s|$|[!.؟?،])/.test(body) || (/(^|\s)غني(\s|$)/.test(body) && /فويس|ريكورد|صوت/.test(body))))) && body.length < 400) { console.log('VOICE ask intent=sing'); return voiceSing(sock, jid, m, body); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && !EXPL_RE.test(body) && !/اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask intent=chat'); return voiceChat(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'هزر معايا'); }
   if (!isGroup && !hasPrefix && !curMedia && /ب(صوت|الصوت|صوتك|فويس|الفويس|فويسات|تسجيل صوتي)|فويس|صوتي/.test(body) && /اشرح|شرح|لخص|قول|احكي|ذاكر|فهم|وضح|عرف|حكي/.test(body) && body.length < 300) { console.log('VOICE ask'); return voiceExplain(sock, jid, m, body.replace(/بصوتك|بصوت|بالصوت|بفويس|بالفويس|فويس/g, '').trim() || 'اشرح', parseRange(body)); }
   if (!isGroup && !hasPrefix && !curMedia) {
