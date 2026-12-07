@@ -1179,6 +1179,8 @@ async function selftestGroup() {
     sent.length = 0; groupLast.delete(jid); await handle(sock, mk('@201105331753 ازيك يا دراع', '201000000001@s.whatsapp.net', { mention: true })); await new Promise(r => setTimeout(r, 16000)); out('[group mentioned] -> ' + show(sent));
     sent.length = 0; groupLast.delete(jid); await handle(sock, mk('.العاب', '201000000001@s.whatsapp.net')); await new Promise(r => setTimeout(r, 5000)); out('[group command] -> ' + show(sent));
     sent.length = 0; groupLast.delete(jid); await handle(sock, mk('@201105331753 انا اسمي كريم وبلعب كورة', '201000000002@s.whatsapp.net', { mention: true, name: 'كريم علي' })); await new Promise(r => setTimeout(r, 16000)); out('[group second sender] -> ' + show(sent));
+    sent.length = 0; groupLast.delete(jid); await handle(sock, mk('انا زهقت من الحر النهاردة والشغل كتير', '201000000001@s.whatsapp.net', { name: 'منى أحمد' })); await new Promise(r => setTimeout(r, 3000)); out('[group A speaks, not addressed] -> ' + show(sent));
+    sent.length = 0; groupLast.delete(jid); await handle(sock, mk('@201105331753 صح ولا ايه يا دراع؟', '201000000002@s.whatsapp.net', { mention: true, name: 'كريم علي' })); await new Promise(r => setTimeout(r, 16000)); out('[group B continues A topic] -> ' + show(sent));
   } catch (e) { out('GROUP ERR ' + e.message); }
   out('GROUP DONE');
 }
