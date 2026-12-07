@@ -43,6 +43,7 @@ function scheduleBackup() {
 }
 if (process.env.PORT) {
   http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-');
+    if (u.pathname === '/status' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ waUp: !!globalThis.waUp, downSince: globalThis.waDownSince || 0, lastInbound: globalThis.lastInbound || 0, starting: !!globalThis.starting, up: Math.round(process.uptime()) })); return; }
     if (u.pathname === '/probe' && u.searchParams.get('t') === tk) { const q = u.searchParams.get('q') || 'ازيك'; const j = u.searchParams.get('jid') || '201114209242@s.whatsapp.net'; lastText.set(j, q); const mm = memGet(j); const diag = 'MEM=' + (mm ? mm.length : 0) + ' HIT=' + (mm && memHit(mm, q) ? 'yes' : 'no'); r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); ai(q, j, 0, null).then(t => r.end(String(t) + '\n--- ' + diag)).catch(e => r.end('ERR ' + e.message)); return; }
     if (u.pathname === '/selftest' && u.searchParams.get('t') === tk) { if (!globalThis.stRun && u.searchParams.get('run') === '1') { globalThis.stRun = true; globalThis.stOut = ''; (u.searchParams.get('only') === 'vision' ? selftestVision() : u.searchParams.get('only') === 'voice' ? selftestVoice() : u.searchParams.get('only') === 'games' ? selftestGames() : selftest()).catch(e => { globalThis.stOut += 'FATAL ' + e.message + '\n'; }).finally(() => { globalThis.stRun = false; globalThis.stDone = true; }); } r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end((globalThis.stDone ? 'DONE\n' : 'RUNNING\n') + (globalThis.stOut || '')); } r.writeHead(200, { 'content-type': 'text/plain' }); r.end('ok'); }).listen(Number(process.env.PORT));
   if (SELF_URL) setInterval(() => fetch(SELF_URL).catch(() => {}), 4 * 60 * 1000);
@@ -1320,6 +1321,10 @@ async function selftest() {
   out('CLEANUP done (test data removed)');
 }
 async function start() {
+  globalThis.starting = true;
+  try { await start0(); } finally { globalThis.starting = false; }
+}
+async function start0() {
   await restoreState();
   ensureBuiltin().catch(e => console.error('builtin err', e.message)).then(() => setTimeout(() => labelPool().catch(() => {}), 20000));
   const { state, saveCreds } = await useMultiFileAuthState('auth');
@@ -1337,8 +1342,9 @@ async function start() {
     }, 3000);
   }
   sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
-    if (connection === 'open') { console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.waDownSince = 0; console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
+      globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('closed', code);
       if (code !== DisconnectReason.loggedOut) setTimeout(start, 3000);
@@ -1347,8 +1353,22 @@ async function start() {
   });
   if (!globalThis.autoTimer) globalThis.autoTimer = setInterval(() => { for (const [jid, ts] of autoSeen) { const idle = Date.now() - ts; if (idle > 25 * 60 * 1000 && idle < 3 * 3600 * 1000 && Date.now() - (autoLast.get(jid) || 0) > 6 * 3600 * 1000 && !gstate.get(jid) && Math.random() < 0.25) autoPlay(globalThis.curSock, jid).catch(() => {}); } }, 10 * 60 * 1000);
   globalThis.curSock = sock; import('wa-sound-sticker').catch(() => {});
+  if (!globalThis.waWatch) globalThis.waWatch = setInterval(() => {
+    try {
+      if (globalThis.waUp) { globalThis.waDownSince = 0; return; }
+      if (!globalThis.waDownSince) globalThis.waDownSince = Date.now();
+      if (globalThis.starting) return;
+      if (Date.now() - globalThis.waDownSince > 180000) {
+        globalThis.waDownSince = Date.now();
+        console.log('WATCHDOG socket down, reconnecting');
+        try { globalThis.curSock?.end?.(new Error('watchdog')); } catch {}
+        setTimeout(() => start().catch(e => console.error('restart err', e.message)), 1500);
+      }
+    } catch (e) { console.error('watchdog err', e.message); }
+  }, 60000);
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
+    globalThis.lastInbound = Date.now();
     for (const m of messages) {
       if (m.key.fromMe || m.key.remoteJid === 'status@broadcast') continue;
       const mid = m.key.remoteJid + '|' + m.key.id; const seen = (globalThis.seenMsg = globalThis.seenMsg || new Map());
