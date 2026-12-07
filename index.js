@@ -66,6 +66,8 @@ const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
 const GROUP_MODE = process.env.GROUP_MODE || 'mention';
 const groupLast = new Map();
+const groupCtx = new Map();
+function groupPush(gj, name, txt) { try { const a = groupCtx.get(gj) || []; a.push({ n: String(name || '').slice(0, 24), t: String(txt || '').slice(0, 160), at: Date.now() }); const cut = Date.now() - 90 * 60 * 1000; while (a.length > 25 || (a.length && a[0].at < cut)) a.shift(); groupCtx.set(gj, a); } catch {} }
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const log = pino({ level: 'silent' });
 let dl = (...a) => downloadMediaMessage(...a);
@@ -122,6 +124,7 @@ function buildSys(jid, level) {
   x += '\nقاعدة ثابتة في كل الشاتات: ممنوع تفتح موضوع من نفسك. ماتجيبش سيرة أي حاجة هو مذكرهاش في رسالته الحالية: لا موضوع جديد، ولا ذكرى ولا حكاية من كلام قديم، ولا سؤال عن حاجة برا الموضوع، ولا تغيير موضوع، ولا اقتراح ولا عرض مواضيع. رد على اللي هو قاله بس وكمّل معاه في نفس السكة.';
   x += '\nقاعدة ثابتة: ممنوع تجيب سيرة الألعاب أو النتايج أو السكور أو إكس أو أو حجر ورقة مقص أو "فاكر لما لعبنا" من نفسك في أي رد. اتكلم في الألعاب بس لو هو اللي فتح الموضوع في رسالته الحالية. وماتعرضش عليه لعب.';
   const bit = bitGet(jid); if (bit && /نكت|هزر|كمّل|كمل|البت|ضحك|ههه/.test(String(lastText.get(jid) || ''))) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
+  if (String(jid).includes('@g.us')) { const gj = String(jid).split('|')[0]; const a = groupCtx.get(gj) || []; if (a.length) { const lines = a.slice(-14).map(x => x.n + ': ' + x.t).join('\n'); x += '\nدي آخر رسايل الجروب (سياق بس، عشان تفهم الموضوع لو حد كمّله):\n' + lines + '\nرد على اللي بيكلمك انت بس، وكمّل نفس الموضوع اللي في الجروب لو هو كمّله، وماتفتحش موضوع جديد.'; } }
   { const nmf = contactNames.get(jid); if (nmf) { const grp2 = String(jid).includes('@g.us'); const gf = grp2 ? '' : (genGet(jid) || guessGender(nmf)); const f1 = String(nmf).trim().split(/\s+/)[0];
     if (gf === 'f') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه بنت اسمها ' + f1 + '. كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك، يا ' + f1 + ') وممنوع تماماً صيغة المذكر معاها، وناديها باسمها من وقت للتاني، وخليك أدفى وأحنّ وأكتر هزار.';
     else if (gf === 'm') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه ولد اسمه ' + f1 + '. كلمه بصيغة المذكر في كل جملة (انت، عامل، إيه أخبارك يا ' + f1 + ') وممنوع تماماً صيغة المؤنث معاه، وناديه باسمه من وقت للتاني.';
@@ -1020,6 +1023,7 @@ async function handle(sock, m) {
   let body = text.replace(new RegExp('@' + me, 'g'), '').trim();
   const hasPrefix = /^[.!\/]/.test(body);
   console.log('MSG', isGroup ? 'group' : 'dm', JSON.stringify(body.slice(0, 80)));
+  if (isGroup && body && !m.key.fromMe) groupPush(jid, m.pushName || String(m.key.participant || '').split('@')[0], body);
   if (isGroup) {
     if (GROUP_MODE === 'off') return;
     if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned) return;
