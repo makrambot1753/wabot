@@ -315,8 +315,11 @@ async function aiOnce(prompt, key, level = 0, media = null) {
     return null;
   };
   {
+    const _t0 = Date.now();
     let r = await gen();
-    if (r && rec.length && tooClose(r[0].replace(/\[\[[^\]]*\]\]/g, ''), rec)) { console.log('RETRY close'); const r2 = await gen('الرد اللي كنت هتقوله شبه ردود قديمة. غيّره تماماً: كلمات وبداية وطول مختلفين.'); if (r2) r = r2; }
+    const _took = Date.now() - _t0;
+    if (_took >= 6000) console.log('RETRY close skipped, slow first pass', _took + 'ms');
+    if (r && rec.length && _took < 6000 && tooClose(r[0].replace(/\[\[[^\]]*\]\]/g, ''), rec)) { console.log('RETRY close'); const r2 = await gen('الرد اللي كنت هتقوله شبه ردود قديمة. غيّره تماماً: كلمات وبداية وطول مختلفين.'); if (r2) r = r2; }
     if (r) return done(r[0], r[1]);
   }
   return null;
