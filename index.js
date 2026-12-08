@@ -200,6 +200,15 @@ function purgeKnown() {
   knownReload();
   console.log('KNOWN PURGE removed', removed);
 }
+async function forceCleanBackup() {
+  if (!HF_TOKEN || !HF_DATASET) return;
+  try {
+    execFileSync('tar', ['czf', '/tmp/state.tgz', 'auth', 'stickers']);
+    const { uploadFile } = await import('@huggingface/hub');
+    await uploadFile({ repo: { type: 'dataset', name: HF_DATASET }, credentials: { accessToken: HF_TOKEN }, file: { path: 'state.tgz', content: new Blob([fs.readFileSync('/tmp/state.tgz')]), commitTitle: 'clean state after logout' } });
+    console.log('CLEAN STATE UPLOADED (dead login removed from backup)');
+  } catch (e) { console.error('clean backup err', e.message); }
+}
 function wipeMemoryOnce() {
   const marker = path.join('stickers', 'reset_v2.marker');
   try { if (fs.existsSync(marker)) { console.log('MEMORY WIPE already done'); return; } } catch {}
@@ -1583,17 +1592,19 @@ async function start0() {
         const code = await sock.requestPairingCode(PHONE);
         globalThis.pairCode = code;
         fs.writeFileSync('pairing_code.txt', code + '\n');
+        globalThis.pairingMode = true;
         globalThis.pairTries = (globalThis.pairTries || 0) + 1; console.log('PAIRING_CODE#' + globalThis.pairTries, code, '(bot number ' + PHONE + ')');
       } catch (e) { console.error('pair err', e.message); }
     }, 3000);
   }
   sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
-    if (connection === 'open') { globalThis.waUp = true; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.pairingMode = false; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('closed', code);
       if (code === DisconnectReason.loggedOut) {
+        if (globalThis.pairingMode) { console.log('401 while a pairing code is pending, leaving the socket alone'); return; }
         globalThis.logoutCount = (globalThis.logoutCount || 0) + 1;
         console.log('logged out (401) #' + globalThis.logoutCount);
         if (globalThis.logoutCount < 3) {
@@ -1606,6 +1617,8 @@ async function start0() {
         globalThis.noRestore = true; globalThis.logoutCount = 0; globalThis.pairTries = 0;
         try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(path.join('stickers', 'no_restore.marker'), new Date().toISOString()); } catch {}
         try { fs.rmSync('auth', { recursive: true, force: true }); } catch (e) { console.error('auth wipe err', e.message); }
+        try { fs.mkdirSync('auth', { recursive: true }); } catch {}
+        forceCleanBackup();
         if (!globalThis.pairRestart) { globalThis.pairRestart = true; setTimeout(() => { globalThis.pairRestart = false; start().catch(e => console.error('restart err', e.message)); }, 2000); }
         return;
       }
