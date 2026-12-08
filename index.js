@@ -1554,7 +1554,7 @@ async function start0() {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('closed', code);
-      if (code === DisconnectReason.loggedOut) { console.log('logged out; wiping auth and re-pairing'); try { fs.rmSync('auth', { recursive: true, force: true }); } catch (e) { console.error('auth wipe err', e.message); } globalThis.pairTries = 0; if (!globalThis.pairRestart) { globalThis.pairRestart = true; setTimeout(() => { globalThis.pairRestart = false; start().catch(e => console.error('restart err', e.message)); }, 2000); } return; }
+      if (code === DisconnectReason.loggedOut) { console.log('logged out; wiping auth and re-pairing'); globalThis.noRestore = true; try { fs.rmSync('auth', { recursive: true, force: true }); } catch (e) { console.error('auth wipe err', e.message); } globalThis.pairTries = 0; if (!globalThis.pairRestart) { globalThis.pairRestart = true; setTimeout(() => { globalThis.pairRestart = false; start().catch(e => console.error('restart err', e.message)); }, 2000); } return; }
       if (!sock.authState.creds.registered) { console.log('unregistered; waiting for the pairing code to be used'); return; }
       if (globalThis.openedAt && Date.now() - globalThis.openedAt > 60000) { globalThis.closeCount = 0; globalThis.lastCloseCode = null; }
       const same = globalThis.lastCloseCode === code; globalThis.lastCloseCode = code;
