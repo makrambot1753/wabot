@@ -270,8 +270,8 @@ let lastModelUsed = '';
 async function aiOnce(prompt, key, level = 0, media = null) {
   const rec = key ? (recent.get(key) || []) : [];
   const sleepMs = sleep;
-  const fetchJ = async (url, body, headers) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(14000) });
+  const fetchJ = async (url, body, headers, to = 14000) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(to) });
     if (!r.ok) throw new Error(url.split('/')[2] + ' ' + r.status);
     return r.json();
   };
@@ -289,7 +289,7 @@ async function aiOnce(prompt, key, level = 0, media = null) {
       if (media) contents[contents.length - 1].parts.push({ inlineData: { mimeType: media.mime, data: media.buf.toString('base64') } });
       for (const model of GEM_MODELS) {
         try {
-          const j = await fetchJ('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 1.1, topP: 0.95, maxOutputTokens: 700 } }, { 'x-goog-api-key': gemKey });
+          const j = await fetchJ('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 1.1, topP: 0.95, maxOutputTokens: 700 } }, { 'x-goog-api-key': gemKey }, 6000);
           const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim(); if (t) return [t, model];
         } catch (e) { console.error('ai fail', model, e.message); }
       }
@@ -1521,7 +1521,8 @@ async function start0() {
   const sock = makeWASocket({ version, auth: state, logger: log, printQRInTerminal: false, browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false });
   { const _sm = sock.sendMessage.bind(sock); sock.sendMessage = async (j, c, o) => { if (c && typeof c.text === 'string') c = { ...c, text: stripTags(c.text) }; if (c && typeof c.caption === 'string') c = { ...c, caption: stripTags(c.caption) }; const r = await _sm(j, c, o); try { const id = r && r.key && r.key.id; if (id) { const st = (globalThis.sentIds = globalThis.sentIds || new Set()); st.add(id); console.log('OUT', String(j).slice(0,40), id); if (st.size > 300) globalThis.sentIds = new Set([...st].slice(-150)); } } catch {} return r; }; }
   sock.ev.on('creds.update', () => { saveCreds(); scheduleBackup(); });
-  sock.ev.on('messages.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if (globalThis.sentIds && globalThis.sentIds.has(id)) console.log('ACK', id, JSON.stringify(u.update && u.update.status)); } } catch (e) {} });
+  sock.ev.on('message-receipt.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if (globalThis.sentIds && globalThis.sentIds.has(id)) console.log('RCPT', id, JSON.stringify(u.receipt || {})); } } catch (e) {} });
+  sock.ev.on('messages.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if ((globalThis.sentIds && globalThis.sentIds.has(id)) || (u.key && u.key.fromMe)) console.log('ACK', id, JSON.stringify(u.update && u.update.status)); } } catch (e) {} });
   if (!sock.authState.creds.registered) {
     setTimeout(async () => {
       try {
