@@ -287,7 +287,9 @@ async function aiOnce(prompt, key, level = 0, media = null) {
       const contents = []; for (const x of msgs) { const role = x.role === 'assistant' ? 'model' : 'user'; if (contents.length && contents[contents.length - 1].role === role) contents[contents.length - 1].parts[0].text += '\n' + x.content; else contents.push({ role, parts: [{ text: x.content }] }); }
       if (contents[0]?.role !== 'user') contents.unshift({ role: 'user', parts: [{ text: '.' }] });
       if (media) contents[contents.length - 1].parts.push({ inlineData: { mimeType: media.mime, data: media.buf.toString('base64') } });
+      const gemDeadline = Date.now() + 6000;
       for (const model of GEM_MODELS) {
+        if (Date.now() > gemDeadline) { console.log('gem budget spent, falling back'); break; }
         try {
           const j = await fetchJ('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 1.1, topP: 0.95, maxOutputTokens: 700 } }, { 'x-goog-api-key': gemKey }, 6000);
           const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim(); if (t) return [t, model];
@@ -312,11 +314,10 @@ async function aiOnce(prompt, key, level = 0, media = null) {
     }
     return null;
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
+  {
     let r = await gen();
     if (r && rec.length && tooClose(r[0].replace(/\[\[[^\]]*\]\]/g, ''), rec)) { console.log('RETRY close'); const r2 = await gen('الرد اللي كنت هتقوله شبه ردود قديمة. غيّره تماماً: كلمات وبداية وطول مختلفين.'); if (r2) r = r2; }
     if (r) return done(r[0], r[1]);
-    await sleepMs(4000);
   }
   return null;
 }
