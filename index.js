@@ -34,13 +34,14 @@ function scheduleBackup() {
   if (!HF_TOKEN || !HF_DATASET) return;
   clearTimeout(backupTimer);
   backupTimer = setTimeout(async () => {
+    if (!globalThis.waUp) { console.log('BACKUP skipped (not connected)'); return; }
     try {
       execFileSync('tar', ['czf', '/tmp/state.tgz', 'auth', 'stickers']);
       const { uploadFile } = await import('@huggingface/hub');
       await uploadFile({ repo: { type: 'dataset', name: HF_DATASET }, credentials: { accessToken: HF_TOKEN }, file: { path: 'state.tgz', content: new Blob([fs.readFileSync('/tmp/state.tgz')]) }, commitTitle: 'state backup' });
       console.log('STATE BACKED UP');
     } catch (e) { console.error('backup failed', e.message); }
-  }, 30000);
+  }, 4000);
 }
 if (process.env.PORT) {
   http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const tk = (process.env.GROQ_KEY ? require_sha(process.env.GROQ_KEY) : '-');
@@ -1571,12 +1572,26 @@ async function start0() {
     }, 3000);
   }
   sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
-    if (connection === 'open') { globalThis.waUp = true; globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.logoutCount = 0; globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('closed', code);
-      if (code === DisconnectReason.loggedOut) { console.log('logged out; wiping auth and re-pairing'); globalThis.noRestore = true; try { fs.rmSync('auth', { recursive: true, force: true }); } catch (e) { console.error('auth wipe err', e.message); } globalThis.pairTries = 0; if (!globalThis.pairRestart) { globalThis.pairRestart = true; setTimeout(() => { globalThis.pairRestart = false; start().catch(e => console.error('restart err', e.message)); }, 2000); } return; }
+      if (code === DisconnectReason.loggedOut) {
+        globalThis.logoutCount = (globalThis.logoutCount || 0) + 1;
+        console.log('logged out (401) #' + globalThis.logoutCount);
+        if (globalThis.logoutCount < 4) {
+          const d = 8000 * globalThis.logoutCount;
+          console.log('retrying the same login in', d, 'ms before wiping anything');
+          setTimeout(() => { if (!globalThis.pairRestart) { globalThis.pairRestart = true; start().catch(e => console.error('retry start err', e.message)).then(() => { globalThis.pairRestart = false; }); } }, d);
+          return;
+        }
+        console.log('still logged out after retries; wiping auth and re-pairing');
+        globalThis.noRestore = true; globalThis.logoutCount = 0; globalThis.pairTries = 0;
+        try { fs.rmSync('auth', { recursive: true, force: true }); } catch (e) { console.error('auth wipe err', e.message); }
+        if (!globalThis.pairRestart) { globalThis.pairRestart = true; setTimeout(() => { globalThis.pairRestart = false; start().catch(e => console.error('restart err', e.message)); }, 2000); }
+        return;
+      }
       if (!sock.authState.creds.registered) { console.log('unregistered; waiting for the pairing code to be used'); return; }
       if (globalThis.openedAt && Date.now() - globalThis.openedAt > 60000) { globalThis.closeCount = 0; globalThis.lastCloseCode = null; }
       const same = globalThis.lastCloseCode === code; globalThis.lastCloseCode = code;
