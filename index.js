@@ -81,6 +81,35 @@ const groupCtx = new Map();
 function groupPush(gj, name, txt) { try { const a = groupCtx.get(gj) || []; a.push({ n: String(name || '').slice(0, 24), t: String(txt || '').slice(0, 160), at: Date.now() }); const cut = Date.now() - 90 * 60 * 1000; while (a.length > 25 || (a.length && a[0].at < cut)) a.shift(); groupCtx.set(gj, a); } catch {} }
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const log = pino({ level: 'silent' });
+function clearSessionFiles(why) {
+  let n = 0;
+  try { for (const f of fs.readdirSync('auth')) { if (f === 'creds.json') continue; if (/^(session-|pre-key-|sender-key-)/.test(f)) { fs.rmSync(path.join('auth', f), { force: true }); n++; } } } catch (e) { console.error('clearSessionFiles err', e.message); }
+  console.log('SESSIONS CLEARED', n, '(' + why + ', app-state keys kept)');
+  return n;
+}
+function resetSessions(reason) {
+  const now = Date.now();
+  if (now - (globalThis.lastSessReset || 0) < 10 * 60 * 1000) { console.log('SESSION RESET skipped (cooldown)', reason); return false; }
+  globalThis.lastSessReset = now;
+  console.log('SESSIONS AUTO-RESET', reason);
+  try { globalThis.curSock?.end?.(new Error('session reset')); } catch {}
+  clearSessionFiles('auto');
+  setTimeout(() => { try { start().catch(e => console.error('auto-reset start err', e.message)); } catch (e) { console.error('auto-reset err', e.message); } }, 2500);
+  return true;
+}
+const _cerr0 = console.error.bind(console);
+console.error = (...a) => {
+  try {
+    const s = a.map(x => (typeof x === 'string' ? x : (x && x.stack) || String(x))).join(' ');
+    if (/Bad MAC|Failed to decrypt|decryptWithSessions/.test(s)) {
+      const now = Date.now();
+      const arr = (globalThis.__decFail || []).filter(t => now - t < 120000);
+      arr.push(now); globalThis.__decFail = arr;
+      if (arr.length >= 2) { globalThis.__decFail = []; resetSessions('decrypt failures x' + arr.length); }
+    }
+  } catch {}
+  _cerr0(...a);
+};
 let dl = (...a) => downloadMediaMessage(...a);
 const games = new Map();
 const BASE_SYS = `انت "الدراع اليمين للبشمهندس". صاحب مصري حنين وهادي، بتكتب واتساب بالعامية المصرية الطبيعية زي شاب مصري حقيقي هادي الطبع. مش مساعد ذكاء اصطناعي ومش صوتك عالي ولا بتهيّص.
@@ -1462,6 +1491,7 @@ async function start() {
 }
 async function start0() {
   await restoreState();
+  if (process.env.RESET_SESSIONS === '1') { console.log('RESET_SESSIONS set, clearing signal sessions at boot'); clearSessionFiles('boot flag'); }
   setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchHerLid: !!knownMatch(['7723005563023@lid'], []), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
   if (process.env.SEED_STICKERS) {
     try {
