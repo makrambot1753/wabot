@@ -1493,7 +1493,7 @@ async function start() {
 async function start0() {
   await restoreState();
   if (process.env.RESET_SESSIONS === '1') { console.log('RESET_SESSIONS set, clearing signal sessions at boot'); clearSessionFiles('boot flag'); }
-  try { const _mark = path.join('stickers', 'boot-clear.txt'); const _want = 'v1'; const _have = fs.existsSync(_mark) ? String(fs.readFileSync(_mark, 'utf8')).trim() : ''; if (_have !== _want) { console.log('BOOT CLEAR once', _want); clearSessionFiles('boot-once'); fs.writeFileSync(_mark, _want); scheduleBackup(); } else console.log('BOOT CLEAR already done', _have); } catch (e) { console.log('boot clear err', e.message); }
+  try { const _mark = path.join('stickers', 'boot-clear.txt'); const _want = 'v2'; const _have = fs.existsSync(_mark) ? String(fs.readFileSync(_mark, 'utf8')).trim() : ''; if (_have !== _want) { console.log('BOOT CLEAR once', _want); clearSessionFiles('boot-once'); fs.writeFileSync(_mark, _want); scheduleBackup(); } else console.log('BOOT CLEAR already done', _have); } catch (e) { console.log('boot clear err', e.message); }
   setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchHerLid: !!knownMatch(['7723005563023@lid'], []), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
   if (process.env.SEED_STICKERS) {
     try {
@@ -1519,8 +1519,9 @@ async function start0() {
   const { state, saveCreds } = await useMultiFileAuthState('auth');
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({ version, auth: state, logger: log, printQRInTerminal: false, browser: Browsers.ubuntu('Chrome'), markOnlineOnConnect: false });
-  { const _sm = sock.sendMessage.bind(sock); sock.sendMessage = async (j, c, o) => { if (c && typeof c.text === 'string') c = { ...c, text: stripTags(c.text) }; if (c && typeof c.caption === 'string') c = { ...c, caption: stripTags(c.caption) }; const r = await _sm(j, c, o); try { const id = r && r.key && r.key.id; if (id) { const st = (globalThis.sentIds = globalThis.sentIds || new Set()); st.add(id); if (st.size > 300) globalThis.sentIds = new Set([...st].slice(-150)); } } catch {} return r; }; }
+  { const _sm = sock.sendMessage.bind(sock); sock.sendMessage = async (j, c, o) => { if (c && typeof c.text === 'string') c = { ...c, text: stripTags(c.text) }; if (c && typeof c.caption === 'string') c = { ...c, caption: stripTags(c.caption) }; const r = await _sm(j, c, o); try { const id = r && r.key && r.key.id; if (id) { const st = (globalThis.sentIds = globalThis.sentIds || new Set()); st.add(id); console.log('OUT', String(j).slice(0,40), id); if (st.size > 300) globalThis.sentIds = new Set([...st].slice(-150)); } } catch {} return r; }; }
   sock.ev.on('creds.update', () => { saveCreds(); scheduleBackup(); });
+  sock.ev.on('messages.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if (globalThis.sentIds && globalThis.sentIds.has(id)) console.log('ACK', id, JSON.stringify(u.update && u.update.status)); } } catch (e) {} });
   if (!sock.authState.creds.registered) {
     setTimeout(async () => {
       try {
