@@ -297,7 +297,7 @@ async function aiOnce(prompt, key, level = 0, media = null) {
         } catch (e) { console.error('ai fail', model, e.message); }
       }
     }
-    const om = [{ role: 'system', content: sys }, ...msgs]; if (media) om[om.length - 1] = { ...om[om.length - 1], content: om[om.length - 1].content + ' (مرفق مش قادر أشوفه دلوقتي)' };
+    const om = [{ role: 'system', content: sys }, ...msgs]; if (media) om[om.length - 1] = { ...om[om.length - 1], content: om[om.length - 1].content + ' (المرفق مبعوت ووصفه مكتوب في النص اللي فوق: رد على محتواه من الوصف ده، ومتقولش إنك مش شايفه ولا تطلب يتبعت تاني)' };
     for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
       if (!groqKey) break;
       for (const pen of [true, false]) {
@@ -980,7 +980,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   const MEDIA_DIR = '\n[تعليمة: ردك لازم يكون رد حقيقي على اللي في المرفق (استيكر أو صورة أو فيديو): علّق على محتواه أو معناه أو الكلام اللي فيه بجملة أو اتنين بشخصيتك. ممنوع تماماً ترد بكلمة تأكيد فاضية زي جاهز أو تمام أو تم أو اتحفظ أو وصلني أو ماشي. ولو مش شايفه المرفق قول بصراحة إنه مظهرش معاك وخليه يبعته تاني.]';
   if (hadMedia) text += MEDIA_DIR;
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
-  if (hadMedia && /^[\s\p{P}]*(جاهز|تمام|تم|اتحفظ|وصلني|ماشي|اوكي|ok)?[\s\p{P}]*$/iu.test(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').trim())) { console.log('MEDIA filler retry'); try { out = await ai(text + '\n[ردك السابق كان فاضي أو تأكيد بس. اكتب دلوقتي رد حقيقي على محتوى المرفق]', jid, level, media); } catch {} }
+  if (hadMedia && (/^[\s\p{P}]*(جاهز|تمام|تم|اتحفظ|وصلني|ماشي|اوكي|ok)?[\s\p{P}]*$/iu.test(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').trim()) || /مش قادر أشوف|ما ظهرش|مش شايف|مش باين/.test(String(out)))) { console.log('MEDIA filler retry'); try { out = await ai(text + '\n[ردك السابق كان فاضي أو قلت إنك مش شايف المرفق. وصف المرفق مكتوب في النص فوق، اكتب دلوقتي رد حقيقي على محتواه من غير ما تقول إنك مش شايفه]', jid, level, media); } catch {} }
   console.log('SENDPATH', JSON.stringify({ grp: String(jid).endsWith('@g.us'), cleanLen: String(out || '').replace(/\[\[[^\]]*\]\]/g, '').trim().length, tag: null, model: lastModelUsed }));
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
