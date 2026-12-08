@@ -1414,7 +1414,7 @@ async function start() {
 }
 async function start0() {
   await restoreState();
-  if (process.env.SEED_STICKERS && !fs.existsSync(path.join(STK_DIR, 'index.json'))) {
+  if (process.env.SEED_STICKERS && (() => { try { return JSON.parse(fs.readFileSync(path.join(STK_DIR, 'index.json'), 'utf8')).length === 0; } catch { return true; } })()) {
     try {
       const r = await fetch('https://huggingface.co/datasets/' + process.env.SEED_STICKERS + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
       if (!r.ok) throw new Error('status ' + r.status);
