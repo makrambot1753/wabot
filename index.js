@@ -1016,6 +1016,17 @@ async function handle(sock, m) {
     if (gstate.get(jid)?.type === 'dare' && !isGroup) { const e = await gameEnd(sock, jid, m, true, pickNR('dareDone', LINES.dareDone)); return gsay(sock, jid, m, e); }
     if (!(inner.imageMessage?.caption || '').trim() || isStk) {
       if (!isGroup) { return enqueue(sock, jid, m, isStk ? '[بعتلك ستيكر]' : '[بعتلك صورة]', jid, curMedia); }
+      if (isStk) {
+        let desc = '';
+        try { if (m._buf) desc = await describeMedia(m._buf, 'image/webp'); } catch (e) { console.error('grp sticker desc err', e.message); }
+        const label = '[ستيكر' + (desc ? ': ' + String(desc).slice(0, 160) : '') + ']';
+        groupPush(jid, m.pushName || String(m.key.participant || '').split('@')[0], label);
+        console.log('GRP STICKER SEEN', JSON.stringify(String(desc).slice(0, 90)));
+        const c0 = inner.stickerMessage?.contextInfo || {};
+        const _ids0 = [String(sock.user?.id || '').split(':')[0], String(sock.user?.lid || '').split(':')[0], String(globalThis.myLid || '')].filter(Boolean);
+        const addr0 = (c0.mentionedJid || []).map(String).some(j => _ids0.some(id => j.includes(id))) || !!(c0.participant && _ids0.some(id => String(c0.participant).includes(id)));
+        if (addr0) return enqueue(sock, jid, m, label, jid, { buf: m._buf, mime: 'image/webp' });
+      }
       return;
     }
   } else if (inner.documentMessage && /pdf/i.test(inner.documentMessage.mimetype || '') && !isGroup) {
