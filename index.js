@@ -1462,6 +1462,7 @@ async function start() {
 }
 async function start0() {
   await restoreState();
+  setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
   if (process.env.SEED_STICKERS) {
     try {
       const r = await fetch('https://huggingface.co/datasets/' + process.env.SEED_STICKERS + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
