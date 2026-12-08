@@ -56,10 +56,10 @@ if (process.env.PORT) {
     }
     if (u.pathname === '/fixsessions' && u.searchParams.get('t') === tk) {
       r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); r.end('clearing sessions');
-      let n = 0; try { for (const f of fs.readdirSync('auth')) { if (f === 'creds.json') continue; if (/^session-|^sender-key-|^app-state-sync-key-|^pre-key-/.test(f)) { fs.rmSync(path.join('auth', f), { force: true }); n++; } } } catch (e) { console.error('fixsessions err', e.message); }
-      console.log('SESSIONS CLEARED', n);
       try { globalThis.curSock?.end?.(new Error('fixsessions')); } catch {}
-      setTimeout(() => { start().catch(e => console.error('fix start err', e.message)); }, 1500);
+      let n = 0; try { for (const f of fs.readdirSync('auth')) { if (f === 'creds.json') continue; if (/^(session-|pre-key-|sender-key-)/.test(f)) { fs.rmSync(path.join('auth', f), { force: true }); n++; } } } catch (e) { console.error('fixsessions err', e.message); }
+      console.log('SESSIONS CLEARED', n, '(app-state keys kept)');
+      setTimeout(() => { start().catch(e => console.error('fix start err', e.message)); }, 2500);
       return;
     }
     if (u.pathname === '/paircode' && u.searchParams.get('t') === tk) { r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); return r.end(globalThis.pairCode || 'none'); }
@@ -133,7 +133,7 @@ function buildSys(jid, level) {
   x += '\nقاعدة ثابتة في كل الشاتات: ممنوع تفتح موضوع من نفسك. ماتجيبش سيرة أي حاجة هو مذكرهاش في رسالته الحالية: لا موضوع جديد، ولا ذكرى ولا حكاية من كلام قديم، ولا سؤال عن حاجة برا الموضوع، ولا تغيير موضوع، ولا اقتراح ولا عرض مواضيع. رد على اللي هو قاله بس وكمّل معاه في نفس السكة.';
   x += '\nقاعدة ثابتة: ممنوع تجيب سيرة الألعاب أو النتايج أو السكور أو إكس أو أو حجر ورقة مقص أو "فاكر لما لعبنا" من نفسك في أي رد. اتكلم في الألعاب بس لو هو اللي فتح الموضوع في رسالته الحالية. وماتعرضش عليه لعب.';
   const bit = bitGet(jid); if (bit && /نكت|هزر|كمّل|كمل|البت|ضحك|ههه/.test(String(lastText.get(jid) || ''))) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
-  if (String(jid).includes('@g.us')) { const gj = String(jid).split('|')[0]; const a = groupCtx.get(gj) || []; if (a.length) { const lines = a.slice(-14).map(x => x.n + ': ' + x.t).join('\n'); x += '\nدي آخر رسايل الجروب (سياق بس، عشان تفهم الموضوع لو حد كمّله):\n' + lines + '\nرد على اللي بيكلمك انت بس، وكمّل نفس الموضوع اللي في الجروب لو هو كمّله، وماتفتحش موضوع جديد.'; } }
+  if (String(jid).includes('@g.us')) { const gj = String(jid).split('|')[0]; const a = groupCtx.get(gj) || []; if (a.length) { const lines = a.slice(-14).map(x => x.n + ': ' + x.t).join('\n'); x += '\nدي آخر رسايل الجروب (سياق بس، عشان تفهم الموضوع لو حد كمّله):\n' + lines + '\nرد على اللي بيكلمك انت بس، وكمّل نفس الموضوع اللي في الجروب لو هو كمّله، وماتفتحش موضوع جديد.' + '\nمهم: انت بترد جوه جروب على شخص واحد بس. كلّمه بصيغة المفرد وباسمه. ممنوع تماماً تتكلم بصيغة الجمع أو تنادي الجروب: ممنوع "أنتو" و"أنتم" و"كلكو" و"كلكم" و"جماعة" و"يا جماعة" و"يا شباب"، وممنوع ترد على أكتر من واحد أو تسلم على الجروب كله.'; } }
   { const nmf = contactNames.get(jid); if (nmf) { const grp2 = String(jid).includes('@g.us'); const gf = grp2 ? '' : (genGet(jid) || guessGender(nmf)); const f1 = String(nmf).trim().split(/\s+/)[0];
     if (gf === 'f') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه بنت اسمها ' + f1 + '. كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك، يا ' + f1 + ') وممنوع تماماً صيغة المذكر معاها، وناديها باسمها من وقت للتاني، وخليك أدفى وأحنّ وأكتر هزار.';
     else if (gf === 'm') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه ولد اسمه ' + f1 + '. كلمه بصيغة المذكر في كل جملة (انت، عامل، إيه أخبارك يا ' + f1 + ') وممنوع تماماً صيغة المؤنث معاه، وناديه باسمه من وقت للتاني.';
@@ -924,7 +924,8 @@ async function converse(sock, jid, m, text, mkey, media = null) {
       }
     } catch (e) { console.error('voice reply err', e.message); }
   } else st.lastVoice = false;
-  if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed, 'grp=' + String(jid).endsWith('@g.us')); try { await sock.sendMessage(jid, { text: clean }, { quoted: m }); globalThis.lastReply = { t: new Date().toISOString(), grp: String(jid).endsWith('@g.us'), txt: clean.slice(0, 120) }; console.log('SENT ok', clean.length); } catch (e) { globalThis.lastSendErr = String(e.message).slice(0, 200); console.log('SEND ERR', String(e.message).slice(0, 200)); } }
+  if (String(jid).endsWith('@g.us') && clean) { clean = clean.replace(/يا\s*جماع[هة]/g, '').replace(/يا\s*شباب/g, '').replace(/أنتو|انتو|أنتم|انتم/g, 'انت').replace(/كلكو|كلكم/g, 'انت').replace(/^\s*جماع[هة][\s،,:]*/, '').replace(/\s{2,}/g, ' ').trim(); }
+if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed, 'grp=' + String(jid).endsWith('@g.us')); try { await sock.sendMessage(jid, { text: clean }, { quoted: m }); globalThis.lastReply = { t: new Date().toISOString(), grp: String(jid).endsWith('@g.us'), txt: clean.slice(0, 120) }; console.log('SENT ok', clean.length); } catch (e) { globalThis.lastSendErr = String(e.message).slice(0, 200); console.log('SEND ERR', String(e.message).slice(0, 200)); } }
   if (tag) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey, media = null) {
@@ -1413,6 +1414,21 @@ async function start() {
 }
 async function start0() {
   await restoreState();
+  try {
+    const rp = process.env.REPAIR || '';
+    if (rp && !fs.existsSync('auth/.repair_' + rp)) {
+      for (const f of fs.readdirSync('auth')) fs.rmSync(path.join('auth', f), { force: true });
+      fs.writeFileSync('auth/.repair_' + rp, '1');
+      console.log('AUTH WIPED (REPAIR=' + rp + ') - pairing code follows');
+    }
+    const fg = process.env.FIXGROUPS || '';
+    if (fg && !fs.existsSync('auth/.fixgroups_' + fg)) {
+      let n = 0;
+      for (const f of fs.readdirSync('auth')) if (/^sender-key-/.test(f)) { fs.rmSync(path.join('auth', f), { force: true }); n++; }
+      fs.writeFileSync('auth/.fixgroups_' + fg, '1');
+      console.log('SENDER KEYS PURGED', n);
+    }
+  } catch (e) { console.error('boot fix err', e.message); }
   try { const l = fs.readFileSync('stickers/botlid.txt', 'utf8').trim(); if (l) { globalThis.myLid = l; console.log('BOT LID loaded', l); } } catch {}
   ensureBuiltin().catch(e => console.error('builtin err', e.message)).then(() => setTimeout(() => labelPool().catch(() => {}), 20000));
   const { state, saveCreds } = await useMultiFileAuthState('auth');
@@ -1431,13 +1447,19 @@ async function start0() {
     }, 3000);
   }
   sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
-    if (connection === 'open') { globalThis.waUp = true; globalThis.waDownSince = 0; console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
       console.log('closed', code);
-      if (code !== DisconnectReason.loggedOut) setTimeout(start, 3000);
-      else console.log('logged out; delete auth/ and re-pair');
+      if (code === DisconnectReason.loggedOut) { console.log('logged out; delete auth/ and re-pair'); return; }
+      if (globalThis.openedAt && Date.now() - globalThis.openedAt > 60000) { globalThis.closeCount = 0; globalThis.lastCloseCode = null; }
+      const same = globalThis.lastCloseCode === code; globalThis.lastCloseCode = code;
+      globalThis.closeCount = same ? (globalThis.closeCount || 0) + 1 : 1;
+      const steps = [3000, 5000, 10000, 30000, 60000];
+      const delay = code === 440 ? (globalThis.closeCount >= 3 ? 60000 : 15000) : steps[Math.min(globalThis.closeCount, 5) - 1];
+      console.log('reconnect in', delay, 'ms close#' + globalThis.closeCount, code === 440 ? '(440 = replaced/conflict, backing off)' : '');
+      setTimeout(start, delay);
     }
   });
   if (!globalThis.autoTimer) globalThis.autoTimer = setInterval(() => { for (const [jid, ts] of autoSeen) { const idle = Date.now() - ts; if (idle > 25 * 60 * 1000 && idle < 3 * 3600 * 1000 && Date.now() - (autoLast.get(jid) || 0) > 6 * 3600 * 1000 && !gstate.get(jid) && Math.random() < 0.25) autoPlay(globalThis.curSock, jid).catch(() => {}); } }, 10 * 60 * 1000);
