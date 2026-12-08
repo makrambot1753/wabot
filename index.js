@@ -1414,30 +1414,25 @@ async function start() {
 }
 async function start0() {
   await restoreState();
-  if (process.env.SEED_STICKERS && (() => { try { return JSON.parse(fs.readFileSync(path.join(STK_DIR, 'index.json'), 'utf8')).length === 0; } catch { return true; } })()) {
+  if (process.env.SEED_STICKERS) {
     try {
       const r = await fetch('https://huggingface.co/datasets/' + process.env.SEED_STICKERS + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
       if (!r.ok) throw new Error('status ' + r.status);
-      fs.writeFileSync('/tmp/seed.tgz', Buffer.from(await r.arrayBuffer()));
-      execFileSync('tar', ['xzf', '/tmp/seed.tgz', '--wildcards', 'stickers/*']);
-      console.log('STICKERS SEEDED', (() => { try { return JSON.parse(fs.readFileSync(path.join(STK_DIR, 'index.json'), 'utf8')).length; } catch { return 0; } })());
+      const tmp = fs.mkdtempSync('/tmp/seed-');
+      fs.writeFileSync(path.join(tmp, 's.tgz'), Buffer.from(await r.arrayBuffer()));
+      execFileSync('tar', ['xzf', path.join(tmp, 's.tgz'), '-C', tmp, '--wildcards', 'stickers/*']);
+      const seedDir = path.join(tmp, 'stickers');
+      let idx = []; try { idx = JSON.parse(fs.readFileSync(path.join(STK_DIR, 'index.json'), 'utf8')); } catch {}
+      const have = new Set(idx.map(x => x.id));
+      let added = 0;
+      for (const f of fs.readdirSync(seedDir)) { if (!f.endsWith('.webp')) continue; const id = f.replace(/\.webp$/, ''); if (have.has(id)) continue; fs.copyFileSync(path.join(seedDir, f), path.join(STK_DIR, f)); added++; }
+      let seedIdx = []; try { seedIdx = JSON.parse(fs.readFileSync(path.join(seedDir, 'index.json'), 'utf8')); } catch {}
+      for (const x of seedIdx) { if (x && x.id && !have.has(x.id)) { idx.push(x); have.add(x.id); } }
+      fs.writeFileSync(path.join(STK_DIR, 'index.json'), JSON.stringify(idx, null, 1));
+      fs.rmSync(tmp, { recursive: true, force: true });
+      if (added) { scheduleBackup(); console.log('STICKERS SEEDED', added, 'pool now', idx.length); }
     } catch (e) { console.error('seed err', e.message); }
   }
-  try {
-    const rp = process.env.REPAIR || '';
-    if (rp && !fs.existsSync('auth/.repair_' + rp)) {
-      for (const f of fs.readdirSync('auth')) fs.rmSync(path.join('auth', f), { force: true });
-      fs.writeFileSync('auth/.repair_' + rp, '1');
-      console.log('AUTH WIPED (REPAIR=' + rp + ') - pairing code follows');
-    }
-    const fg = process.env.FIXGROUPS || '';
-    if (fg && !fs.existsSync('auth/.fixgroups_' + fg)) {
-      let n = 0;
-      for (const f of fs.readdirSync('auth')) if (/^sender-key-/.test(f)) { fs.rmSync(path.join('auth', f), { force: true }); n++; }
-      fs.writeFileSync('auth/.fixgroups_' + fg, '1');
-      console.log('SENDER KEYS PURGED', n);
-    }
-  } catch (e) { console.error('boot fix err', e.message); }
   try { const l = fs.readFileSync('stickers/botlid.txt', 'utf8').trim(); if (l) { globalThis.myLid = l; console.log('BOT LID loaded', l); } } catch {}
   ensureBuiltin().catch(e => console.error('builtin err', e.message)).then(() => setTimeout(() => labelPool().catch(() => {}), 20000));
   const { state, saveCreds } = await useMultiFileAuthState('auth');
