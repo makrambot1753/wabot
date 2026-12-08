@@ -199,10 +199,11 @@ function buildSys(jid, level) {
   const bit = bitGet(jid); if (bit && /نكت|هزر|كمّل|كمل|البت|ضحك|ههه/.test(String(lastText.get(jid) || ''))) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   if (String(jid).includes('@g.us')) { const gj = String(jid).split('|')[0]; const a = groupCtx.get(gj) || []; if (a.length) { const lines = a.slice(-14).map(x => x.n + ': ' + x.t).join('\n'); x += '\nدي آخر رسايل الجروب (سياق بس، عشان تفهم الموضوع لو حد كمّله):\n' + lines + '\nرد على اللي بيكلمك انت بس، وكمّل نفس الموضوع اللي في الجروب لو هو كمّله، وماتفتحش موضوع جديد.' + '\nمهم: انت بترد جوه جروب على شخص واحد بس. كلّمه بصيغة المفرد وباسمه. ممنوع تماماً تتكلم بصيغة الجمع أو تنادي الجروب: ممنوع "أنتو" و"أنتم" و"كلكو" و"كلكم" و"جماعة" و"يا جماعة" و"يا شباب"، وممنوع ترد على أكتر من واحد أو تسلم على الجروب كله.'; } }
   if (String(jid).includes('@g.us')) { const sp = globalThis.curSpeaker; if (sp) { const kp = knownMatch(sp.ids, sp.names); const kg = knownG(kp); if (kg === 'f' || kg === 'm') { const kn = knownName(kp) || sp.name || ''; x += '\nاللي بيكلمك دلوقتي في الجروب ده ' + (kg === 'f' ? 'بنت اسمها "' + kn + '": كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك، يا ' + kn + ') وممنوع تماماً صيغة المذكر معاها، وناديها باسمها من وقت للتاني.' : 'ولد اسمه "' + kn + '": كلمه بصيغة المذكر (انت، عامل، يا ' + kn + ') وممنوع صيغة المؤنث معاه.') + ' الكلام ده عن الشخص اللي بيكلمك انت بس، ومش عن باقي الجروب.'; } } }
-  { const nmf = contactNames.get(jid); if (nmf) { const grp2 = String(jid).includes('@g.us'); const gf = grp2 ? '' : genderOf(jid, nmf); const f1 = String(nmf).trim().split(/\s+/)[0];
+  { const nmf = String(jid).includes('@g.us') ? '' : contactNames.get(jid); if (nmf) { const grp2 = String(jid).includes('@g.us'); const gf = grp2 ? '' : genderOf(jid, nmf); const f1 = String(nmf).trim().split(/\s+/)[0];
     if (gf === 'f') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه بنت اسمها ' + f1 + '. كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك، يا ' + f1 + ') وممنوع تماماً صيغة المذكر معاها، وناديها باسمها من وقت للتاني، وخليك أدفى وأحنّ وأكتر هزار.';
     else if (gf === 'm') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه ولد اسمه ' + f1 + '. كلمه بصيغة المذكر في كل جملة (انت، عامل، إيه أخبارك يا ' + f1 + ') وممنوع تماماً صيغة المؤنث معاه، وناديه باسمه من وقت للتاني.';
     else x += '\nآخر حاجة: اسم اللي بتكلمه ' + f1 + '. لو مش واضح بنت ولا ولد كلمه بصيغة محايدة (ازيك، إيه أخبارك يا ' + f1 + ') وماتخمنش ومتستخدمش صيغة مؤنث ولا مذكر.'; } }
+  if (String(jid).includes('@g.us')) { const _sp = globalThis.curSpeaker; if (_sp) { const _ids = _sp.ids || []; const _nms = _sp.names || []; const _kp = knownMatch(_ids, _nms); const _nm = knownName(_kp) || parseFirstName(_nms[0] || '') || ''; if (_nm) { const _g = knownG(_kp); x += '\nمهم جداً: الرسالة الجديدة اللي بترد عليها دلوقتي جاية من "' + _nm + '"' + (_g === 'f' ? ' (بنت)' : _g === 'm' ? ' (ولد)' : '') + '. رد عليه هو شخصياً، ولو ناديته باسم ناديه "' + _nm + '"، ومتناديش أي حد تاني في الجروب باسمه، ومتخلطش بينه وبين أي واحد اتكلم قبله.'; } } }
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
@@ -493,6 +494,16 @@ function cleanName(n) {
   if (!words.length) return '';
   if (t.replace(/\s/g, '').length < 3) return '';
   return words.slice(0, 3).join(' ');
+}
+function speakerOf(m) {
+  try {
+    const ids = [m.key.participant, m.key.participantAlt, m.senderPn, m.key.remoteJidAlt].filter(Boolean);
+    const kp = knownMatch(ids, [m.pushName]);
+    const nm = knownName(kp) || parseFirstName(m.pushName || '') || '';
+    const g = knownG(kp) || '';
+    const id = String(m.key.participant || m.key.remoteJid || '').split('@')[0];
+    return { name: nm, gender: g, id: id };
+  } catch (e) { return { name: '', gender: '', id: '' }; }
 }
 const whoOf = (m) => { const id = (m.key.participant || m.key.remoteJid).split('@')[0]; return [id, m.pushName || id.slice(-4)]; };
 async function gsay(sock, jid, m, t, quoted = true) {
@@ -1063,9 +1074,9 @@ async function handle(sock, m) {
   if (!msg) return;
   let inner = msg.ephemeralMessage?.message || msg; inner = inner.viewOnceMessage?.message || inner.viewOnceMessageV2?.message || inner.documentWithCaptionMessage?.message || inner;
   m._owner = await checkOwner(sock, m);
-  if (m.pushName && !m.key.fromMe) { const _cn = parseFirstName(m.pushName); if (_cn) { contactNames.set(m.key.remoteJid, _cn); if (String(m.key.remoteJid).endsWith('@g.us') && m.key.participant) contactNames.set(m.key.remoteJid + '|' + m.key.participant, _cn); } }
+  if (m.pushName && !m.key.fromMe) { const _cn = parseFirstName(m.pushName); if (_cn) { if (!String(m.key.remoteJid).endsWith('@g.us')) contactNames.set(m.key.remoteJid, _cn); if (String(m.key.remoteJid).endsWith('@g.us') && m.key.participant) contactNames.set(m.key.remoteJid + '|' + m.key.participant, _cn); } }
   globalThis.curSpeaker = { ids: [m.key.participant, m.key.participantAlt, m.senderPn, m.key.remoteJidAlt].filter(Boolean), names: [m.pushName].filter(Boolean) };
-  { const kp0 = knownMatch([m.key.participant, m.key.participantAlt, m.senderPn, m.key.remoteJid, m.key.remoteJidAlt].filter(Boolean), [m.pushName]); if (kp0) { const kf0 = knownName(kp0); const kg0 = knownG(kp0); if (kf0) { globalThis.curSpeaker.names.unshift(kf0); contactNames.set(jid, kf0); if (String(jid).endsWith('@g.us') && m.key.participant) contactNames.set(jid + '|' + m.key.participant, kf0); } if (kg0 === 'f' || kg0 === 'm') { for (const _id of [m.key.participant, m.key.participantAlt, m.senderPn].filter(Boolean)) { const _k = String(_id); if (!genGet(_k)) genSet(_k, kg0); } console.log('KNOWN', JSON.stringify({ who: kf0 || '', g: kg0 })); } } }
+  { const kp0 = knownMatch([m.key.participant, m.key.participantAlt, m.senderPn, m.key.remoteJid, m.key.remoteJidAlt].filter(Boolean), [m.pushName]); if (kp0) { const kf0 = knownName(kp0); const kg0 = knownG(kp0); if (kf0) { globalThis.curSpeaker.names.unshift(kf0); if (!String(jid).endsWith('@g.us')) contactNames.set(jid, kf0); if (String(jid).endsWith('@g.us') && m.key.participant) contactNames.set(jid + '|' + m.key.participant, kf0); } if (kg0 === 'f' || kg0 === 'm') { for (const _id of [m.key.participant, m.key.participantAlt, m.senderPn].filter(Boolean)) { const _k = String(_id); if (!genGet(_k)) genSet(_k, kg0); } console.log('KNOWN', JSON.stringify({ who: kf0 || '', g: kg0 })); } } }
   console.log('KEY', JSON.stringify({ rj: m.key.remoteJid, rjAlt: m.key.remoteJidAlt, p: m.key.participant, pAlt: m.key.participantAlt, spn: m.senderPn, name: m.pushName }), 'owner=' + m._owner);
   let curMedia = null;
   const kind = Object.keys(inner).find(k => k !== 'messageContextInfo') || '?';
@@ -1137,7 +1148,7 @@ async function handle(sock, m) {
   let body = text.replace(new RegExp('@' + me, 'g'), '').trim();
   const hasPrefix = /^[.!\/]/.test(body);
   console.log('MSG', isGroup ? 'group' : 'dm', JSON.stringify(body.slice(0, 80)));
-  if (isGroup && body && !m.key.fromMe) groupPush(jid, m.pushName || String(m.key.participant || '').split('@')[0], body);
+  if (isGroup && body && !m.key.fromMe) { const _spk = speakerOf(m); groupPush(jid, _spk.name || m.pushName || String(m.key.participant || '').split('@')[0], body); }
   { const ib = (globalThis.inbox = globalThis.inbox || []); ib.push({ t: new Date().toISOString(), jid: String(jid).slice(0, 40), grp: isGroup, from: String(m.key.participant || jid).split('@')[0], name: m.pushName || '', txt: String(body || '').slice(0, 90), mj: (ctx?.mentionedJid || []).map(x => String(x)).slice(0, 3), replyTo: String(ctx?.participant || '') }); while (ib.length > 25) ib.shift(); }
   if (isGroup) {
     if (GROUP_MODE === 'off') return;
@@ -1175,8 +1186,8 @@ async function handle(sock, m) {
     if (ls && fresh && STUDY_RE.test(body) && body.length < 220) { console.log('STUDY follow-up', ls.kind); return studyRun(sock, jid, m, ls, 'طلب صاحبك: ' + body + '. لو طلب شرح درس اشرحه: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(body)); }
   }
   if (!isGroup && !hasPrefix && !curMedia && !gstate.get(jid)) { const lc = await lookupCtx(body); if (lc) arg = arg + '\n[معلومات حية من النت، جاوب منها مباشرة بالعامية في سطرين أو تلاتة من غير ما تقول لقيت أو حسب البحث، وحط اللينك بس لو مهم. لو المعلومة مش واضحة قول كده بصراحة ومتألفش أرقام: ' + lc.slice(0, 7000) + ']'; }
-  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey, curMedia);
-  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, mkey); }
+  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, mkey, curMedia);
+  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, mkey); }
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   switch (cmd) {
     case 'stklist': {
@@ -1202,7 +1213,7 @@ async function handle(sock, m) {
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()) }, { quoted: m });
     }
     case 'help': return reply(HELP);
-    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (m.key.participant || '').split('@')[0].slice(-4) + ') ' + arg : arg, jid));
+    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
     case 'rps': case 'hang': case 'proverb': case 'who': case 'chain': case 'aki': case 'tr': case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
