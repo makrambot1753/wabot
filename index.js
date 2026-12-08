@@ -1587,7 +1587,10 @@ async function start0() {
   sock.ev.on('message-receipt.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if (globalThis.sentIds && globalThis.sentIds.has(id)) console.log('RCPT', id, JSON.stringify(u.receipt || {})); } } catch (e) {} });
   sock.ev.on('messages.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if ((globalThis.sentIds && globalThis.sentIds.has(id)) || (u.key && u.key.fromMe)) console.log('ACK', id, JSON.stringify(u.update && u.update.status)); } } catch (e) {} });
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-    if (qr && !globalThis.pairingMode) {
+    if (qr && process.env.PAIR_NOW !== '1') {
+      if (!globalThis.pairOffLogged) { globalThis.pairOffLogged = true; console.log('PAIRING OFF (PAIR_NOW != 1) - quiet overnight, no code requested'); }
+    }
+    if (qr && !globalThis.pairingMode && process.env.PAIR_NOW === '1') {
       (async () => {
         try {
           globalThis.pairingMode = true;
