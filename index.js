@@ -1414,6 +1414,15 @@ async function start() {
 }
 async function start0() {
   await restoreState();
+  if (process.env.SEED_STICKERS && !fs.existsSync(path.join(STK_DIR, 'index.json'))) {
+    try {
+      const r = await fetch('https://huggingface.co/datasets/' + process.env.SEED_STICKERS + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
+      if (!r.ok) throw new Error('status ' + r.status);
+      fs.writeFileSync('/tmp/seed.tgz', Buffer.from(await r.arrayBuffer()));
+      execFileSync('tar', ['xzf', '/tmp/seed.tgz', '--wildcards', 'stickers/*']);
+      console.log('STICKERS SEEDED', (() => { try { return JSON.parse(fs.readFileSync(path.join(STK_DIR, 'index.json'), 'utf8')).length; } catch { return 0; } })());
+    } catch (e) { console.error('seed err', e.message); }
+  }
   try {
     const rp = process.env.REPAIR || '';
     if (rp && !fs.existsSync('auth/.repair_' + rp)) {
