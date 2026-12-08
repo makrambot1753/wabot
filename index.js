@@ -119,7 +119,7 @@ function guessGender(full) {
 }
 
 // ===== known people: editable list (name/num -> display name, gender, tone) =====
-const KNOWN_SEED = [{ name: 'أميرة', first: 'أميرة', g: 'f', names: ['اميرة', 'أميرة', 'اميره', 'amira', 'amiraa', 'rt.amira', 'rt amira'], note: 'known person: always feminine, by first name' }];
+const KNOWN_SEED = [{ name: 'أميرة', first: 'أميرة', g: 'f', lid: '7723005563023', names: ['اميرة', 'أميرة', 'اميره', 'amira', 'amiraa', 'rt.amira', 'rt amira', 'amira mohamed', 'rt amira mohamed'], note: 'known person: always feminine, by first name' }];
 const KNOWN_FILE = path.join('stickers', 'known.json');
 let _knownAt = 0, _knownCache = null;
 function knownRaw(f) { try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return Array.isArray(j) ? j : (Array.isArray(j.people) ? j.people : []); } catch { return []; } }
@@ -131,7 +131,7 @@ function knownAll() {
   _knownCache = out.filter(Boolean); _knownAt = Date.now(); return _knownCache;
 }
 function knownReload() { _knownAt = 0; _knownCache = null; return knownAll(); }
-function nrmName(s) { return noEmoji(String(s || '')).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0649/g, '\u064A').replace(/[^\u0600-\u06FFa-zA-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function nrmName(s) { return noEmoji(String(s || '').normalize('NFKC')).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0649/g, '\u064A').replace(/[^\u0600-\u06FFa-zA-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
 function knownMatch(ids, names) {
   const L = knownAll(); if (!L.length) return null;
   const idl = (ids || []).map(x => String(x || '').split('@')[0].replace(/\D/g, '')).filter(s => s.length >= 6);
@@ -443,7 +443,7 @@ async function gai(sys, user) {
 const TITLES = /^(eng|dr|mr|mrs|ms|prof|rt|cap|lt|sir|madam|مهندس|مهندسه|دكتور|دكتوره|استاذ|استاذه|أ|ا|م|د)\.?\s+/i;
 const LAT = { amira: 'أميرة', makram: 'مكرم', mohamed: 'محمد', mohammed: 'محمد', muhammad: 'محمد', ahmed: 'أحمد', ahmad: 'أحمد', mahmoud: 'محمود', mostafa: 'مصطفى', mustafa: 'مصطفى', ali: 'علي', omar: 'عمر', amr: 'عمرو', hassan: 'حسن', hussein: 'حسين', ibrahim: 'إبراهيم', islam: 'إسلام', youssef: 'يوسف', yusuf: 'يوسف', karim: 'كريم', kareem: 'كريم', khaled: 'خالد', tarek: 'طارق', tarek: 'طارق', sherif: 'شريف', hany: 'هاني', ramy: 'رامي', sara: 'سارة', sarah: 'سارة', mona: 'منى', maryam: 'مريم', mariam: 'مريم', fatma: 'فاطمة', fatima: 'فاطمة', nour: 'نور', noor: 'نور', noha: 'نهى', hana: 'هنا', heba: 'هبة', rana: 'رنا', dina: 'دينا', aya: 'آية', salma: 'سلمى', yara: 'يارا', malak: 'ملك', nada: 'ندى', shaimaa: 'شيماء', doaa: 'دعاء', esraa: 'إسراء', menna: 'منة', asmaa: 'أسماء', basma: 'بسمة', nesma: 'نسمة', amal: 'أمل', eman: 'إيمان', iman: 'إيمان', hoda: 'هدى', dalia: 'داليا', ghada: 'غادة', hanan: 'حنان', samar: 'سمر', shahd: 'شهد', farida: 'فريدة', layla: 'ليلى', laila: 'ليلى', mai: 'مي', may: 'مي', reem: 'ريم', roaa: 'رؤى', soha: 'سها', toka: 'تقى', tasneem: 'تسنيم', youmna: 'يمنى', yomna: 'يمنى' };
 function parseFirstName(raw) {
-  let t = noEmoji(String(raw || '')).replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ').replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let t = noEmoji(String(raw || '').normalize('NFKC')).replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ').replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ').replace(/\s+/g, ' ').trim();
   for (let i = 0; i < 4; i++) { const b = t.replace(TITLES, '').trim(); if (b === t) break; t = b; }
   const first = (t.split(' ').filter(Boolean)[0] || '').trim();
   if (!first) return '';
@@ -1462,7 +1462,7 @@ async function start() {
 }
 async function start0() {
   await restoreState();
-  setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
+  setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchHerLid: !!knownMatch(['7723005563023@lid'], []), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
   if (process.env.SEED_STICKERS) {
     try {
       const r = await fetch('https://huggingface.co/datasets/' + process.env.SEED_STICKERS + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
