@@ -1586,18 +1586,20 @@ async function start0() {
   sock.ev.on('creds.update', () => { saveCreds(); scheduleBackup(); });
   sock.ev.on('message-receipt.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if (globalThis.sentIds && globalThis.sentIds.has(id)) console.log('RCPT', id, JSON.stringify(u.receipt || {})); } } catch (e) {} });
   sock.ev.on('messages.update', (ups) => { try { for (const u of ups) { const id = u && u.key && u.key.id; if (!id) continue; if ((globalThis.sentIds && globalThis.sentIds.has(id)) || (u.key && u.key.fromMe)) console.log('ACK', id, JSON.stringify(u.update && u.update.status)); } } catch (e) {} });
-  if (!sock.authState.creds.registered) {
-    setTimeout(async () => {
-      try {
-        const code = await sock.requestPairingCode(PHONE);
-        globalThis.pairCode = code;
-        fs.writeFileSync('pairing_code.txt', code + '\n');
-        globalThis.pairingMode = true;
-        globalThis.pairTries = (globalThis.pairTries || 0) + 1; console.log('PAIRING_CODE#' + globalThis.pairTries, code, '(bot number ' + PHONE + ')');
-      } catch (e) { console.error('pair err', e.message); }
-    }, 3000);
-  }
-  sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr && !globalThis.pairingMode) {
+      (async () => {
+        try {
+          globalThis.pairingMode = true;
+          const code = await sock.requestPairingCode(PHONE);
+          globalThis.pairCode = code;
+          fs.writeFileSync('pairing_code.txt', code + '\n');
+          globalThis.pairTries = (globalThis.pairTries || 0) + 1;
+          console.log('PAIRING_CODE#' + globalThis.pairTries, code, '(bot number ' + PHONE + ', requested after the pairing handshake opened)');
+          console.log('pairing code stays until used or expired (no auto refresh)');
+        } catch (e) { globalThis.pairingMode = false; console.error('pair err', e.message); }
+      })();
+    }
     if (connection === 'open') { globalThis.waUp = true; globalThis.pairingMode = false; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
