@@ -1570,6 +1570,15 @@ async function start0() {
         globalThis.pairCode = code;
         fs.writeFileSync('pairing_code.txt', code + '\n');
         globalThis.pairTries = (globalThis.pairTries || 0) + 1; console.log('PAIRING_CODE#' + globalThis.pairTries, code, '(bot number ' + PHONE + ')');
+        if (!globalThis.pairRefresh) globalThis.pairRefresh = setInterval(() => {
+          try {
+            if (globalThis.waUp) return;
+            if (globalThis.curSock && globalThis.curSock.authState?.creds?.registered) return;
+            console.log('pairing code old, refreshing it');
+            try { globalThis.curSock?.end?.(new Error('refresh pairing code')); } catch {}
+            setTimeout(() => start().catch(e => console.error('refresh start err', e.message)), 1500);
+          } catch (e) { console.error('pair refresh err', e.message); }
+        }, 480000);
       } catch (e) { console.error('pair err', e.message); }
     }, 3000);
   }
@@ -1611,6 +1620,7 @@ async function start0() {
       if (globalThis.waUp) { globalThis.waDownSince = 0; return; }
       if (!globalThis.waDownSince) globalThis.waDownSince = Date.now();
       if (globalThis.starting) return;
+      try { if (globalThis.curSock && !globalThis.curSock.authState?.creds?.registered) { return; } } catch {}
       if (Date.now() - globalThis.waDownSince > 180000) {
         globalThis.waDownSince = Date.now();
         console.log('WATCHDOG socket down, reconnecting');
