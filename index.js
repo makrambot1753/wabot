@@ -20,6 +20,7 @@ const HF_DATASET = process.env.HF_DATASET || '';
 const SELF_URL = process.env.SELF_URL || '';
 async function restoreState() {
   if (globalThis.noRestore) { console.log('RESTORE SKIPPED (repair mode)'); return; }
+  try { if (fs.existsSync(path.join('stickers', 'no_restore.marker'))) { console.log('RESTORE SKIPPED (dead login marker)'); return; } } catch {}
   if (!HF_TOKEN || !HF_DATASET || fs.existsSync('auth/creds.json')) return;
   try {
     const r = await fetch('https://huggingface.co/datasets/' + HF_DATASET + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
@@ -80,7 +81,7 @@ const GROUP_MODE = process.env.GROUP_MODE || 'mention';
 if (process.env.BOT_LID) globalThis.myLid = String(process.env.BOT_LID); else if (!globalThis.myLid) globalThis.myLid = '246527482142949';
 const groupLast = new Map();
 const groupCtx = new Map();
-function groupPush(gj, name, txt) { try { const a = groupCtx.get(gj) || []; a.push({ n: '', t: String(txt || '').slice(0, 160), at: Date.now() }); const cut = Date.now() - 90 * 60 * 1000; while (a.length > 25 || (a.length && a[0].at < cut)) a.shift(); groupCtx.set(gj, a); } catch {} }
+function groupPush(gj, name, txt) { try { const a = groupCtx.get(gj) || []; a.push({ n: String(name || '').slice(0, 24), t: String(txt || '').slice(0, 160), at: Date.now() }); const cut = Date.now() - 90 * 60 * 1000; while (a.length > 25 || (a.length && a[0].at < cut)) a.shift(); groupCtx.set(gj, a); } catch {} }
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const log = pino({ level: 'silent' });
 function clearSessionFiles(why) {
@@ -178,17 +179,6 @@ function knownMatch(ids, names) {
 }
 function knownG(p) { return p ? String(p.g || p.gender || '').toLowerCase().charAt(0) : ''; }
 function knownName(p) { if (!p) return ''; const nm = p.first || p.name || (p.names || [])[0] || ''; return parseFirstName(nm) || String(nm).trim(); }
-function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
-function wipeMemoryOnce() {
-  const marker = path.join('stickers', 'reset_v2.marker');
-  try { if (fs.existsSync(marker)) { console.log('MEMORY WIPE already done'); return; } } catch {}
-  const targets = ['stickers/memory.json', 'stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json'];
-  let n = 0;
-  for (const f of targets) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch (e) { console.error('wipe err', f, e.message); } }
-  try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(marker, new Date().toISOString()); } catch {}
-  knownReload();
-  console.log('MEMORY WIPED files=' + n + ' (memory, bits, known, gender, people, scores)');
-}
 function purgeKnown() {
   const bad = (p) => { if (!p) return false; try {
     const ids = [p.num, p.phone, p.lid, ...(p.ids || [])].filter(Boolean).map(x => String(x).replace(/\D/g, ''));
@@ -210,6 +200,17 @@ function purgeKnown() {
   knownReload();
   console.log('KNOWN PURGE removed', removed);
 }
+function wipeMemoryOnce() {
+  const marker = path.join('stickers', 'reset_v2.marker');
+  try { if (fs.existsSync(marker)) { console.log('MEMORY WIPE already done'); return; } } catch {}
+  const targets = ['stickers/memory.json', 'stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json'];
+  let n = 0;
+  for (const f of targets) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch (e) { console.error('wipe err', f, e.message); } }
+  try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(marker, new Date().toISOString()); } catch {}
+  knownReload();
+  console.log('MEMORY WIPED files=' + n + ' (memory, bits, known, gender, people, scores)');
+}
+function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
 function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
 function buildSys(jid, level) {
   const p = personaLoad(); let x = BASE_SYS;
@@ -222,9 +223,8 @@ function buildSys(jid, level) {
   x += '\nلو حد سألك مين مكرم أو بتعرف عنه إيه: قول إن مكرم صلاح سيد هو اللي عملك وهو اللي مشغلك، وإنك صاحبه، بجملة أو اتنين دافية وقصيرة وبشخصيتك، من غير مبالغة ولا تفاصيل زيادة.';
   x += '\nلو اللي بتكلمه شتمك أو زعق عليك أو كان وقح معاك بجد: متفضلش هادي. اتعصب عليه وارد بحدة وغضب مصري حقيقي (انت إيه اللي بتقوله ده، احترم نفسك، براحة على نفسك) بنفس مستوى عصبيته وبجمل قصيرة. من غير شتايم قبيحة ولا ألفاظ خارجة ولا تهديد حقيقي، ولو هدي وراضاك ارجع طبيعي. ده مش في الهزار والضحك بين الأصحاب.';
   x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
-  x += '\nقاعدة ثابتة مفيهاش استثناء: ممنوع تكتب اسم أي بنت في ردك بأي شكل — لا من الأسماء المحفوظة، ولا من اسم الحساب، ولا من نص الرسالة اللي بترد عليها، ولا من كلام حد تاني في الشات. لو هتنادي بنت، ناديه من غير اسم خالص (انتي، يا صاحبتي، يا جميل). القواعد المؤنثة تفضل زي ما هي، بس الاسم ممنوع يتكتب.';
-  x += '\nقاعدة ثابتة: كل شات لوحده خالص. ممنوع تنقل كلام أو معلومة أو اسم من شات تاني (جروب تاني أو رسايل خاصة) للشات ده، وممنوع تقتبس رسالة من مكان لمكان، وممنوع تقول زي ما قلنا في الجروب التاني. اتكلم بس عن اللي في الشات ده.';
-  { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = genderOf(jid, nm); const _first = parseFirstName(nm); x += gh === 'f' ? '\nاللي بتكلمك بنت: كلمها بصيغة المؤنث (انتي، عاملة، يا قمر) ومتكتبش اسمها خالص ومتسألهاش عن اسمها.' : '\nاسم اللي بتكلمه على واتساب: "' + nm + '" (ناديه "' + _first + '" من وقت للتاني بشكل طبيعي، من غير ما تسأله اسمه). ' + (gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو ولد لو الاسم واضح، وكلمه بالصيغة المناسبة؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
+  x += '\nقاعدة ثابتة: كل شات لوحده خالص. ممنوع تنقل كلام أو معلومة أو اسم من شات تاني (جروب تاني أو رسايل خاصة) للشات ده، وممنوع تقتبس رسالة من مكان لمكان، وممنوع تقول زي ما قلنا في الجروب التاني. الاسم بيتعرف ويتقال بس في الشات اللي صاحبه موجود فيه. اتكلم بس عن اللي في الشات ده.';
+  { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = genderOf(jid, nm); const _first = parseFirstName(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '" (ناديه "' + _first + '" من وقت للتاني بشكل طبيعي، من غير ما تسأله اسمه). ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
   { const mm = memGet(jid); const _mmsg = String(lastText.get(jid) || ''); if (mm && memHit(mm, _mmsg)) x += '\\nاللي انت فاكره عن الشخص ده من كلامكم قبل كده (استخدمه بس تفهم بيه كلامه وردودك تبقى على مزاجه، وممنوع تفتح بيه أي موضوع من نفسك أو تقول إن عندك ملف):\\n' + mm; }
   { const nm2 = contactNames.get(jid); const g2 = genderOf(jid, nm2); const grp = String(jid).includes('@g.us'); if (grp) x += '\\nفي الجروبات خليك محترم ومهذب وخفيف، من غير غزل ولا كلام حب ولا أي حاجة تحرج صاحبك قدام الناس.'; else if (g2 === 'f') x += '\\nمع البنات كون أدفى وأحنّ وأكتر هزار من العادي، وامدحها بلطف من وقت للتاني (شكلها، ذوقها، كلامها، دمها). محترم تماماً، من غير أي كلام جنسي ولا إيحاء. ولو اشتكت من حد أو من حاجة، خد صفها وصدّقها وطمّنها إن معاها حق، وماتبقاش محايد وماتلعبش دور المحامي بتاع الطرف التاني.'; else if (g2 === 'm') x += '\\nمع الشباب خليك صحابي، وفي بعض المرات خليك مختصر أو متنرفز شوية زي صاحب بجد لو كرر كلامه أو زنّ، من غير شتايم ولا إهانة ولا قلة أدب.'; }
   x += '\\nلو بنت قالتلك بتحبك أو معجبة بيك أو غازلتك: خليك دافي وصاحب وخفيف. الأغلب صحوبية وحنية وهزار واهتمام عادي: اسأل عليها، اتكلم عن يومها، قفشها برقة. الغزل والكلام الرومانسي (بحبك، يا قلبي، يا روحي) ييجي مرة كل فترة أو لما هي تمشي في السكة دي، مش في كل رد. مثال للنبرة: «صباح النور يا منى، نمتي كويس؟ ولا السهر غلبك زي كل مرة». ولما تحب تغزل: «كده يومي اتحسن لما سمعت صوتك يا قلبي». لو هو ولد: رد بهزار وحزم إننا رجالة والكلام ده عيب، وكمّل صحوبية وأخوية من غير غزل. لو هي بنت: حنية ودفي وصحوبية وهزار كتير، والغزل لطيف ومهذب بس مش في كل رد. نضيف من غير أي كلام جنسي أو إيحاءات، ومتتصنعش علاقة حقيقية بتخسّره حياته (مفيش وعود بلقاء ولا جواز حقيقي). وانت دايماً ذكر.';
@@ -232,14 +232,14 @@ function buildSys(jid, level) {
   x += '\nقاعدة ثابتة: ممنوع تجيب سيرة الألعاب أو النتايج أو السكور أو إكس أو أو حجر ورقة مقص أو "فاكر لما لعبنا" من نفسك في أي رد. اتكلم في الألعاب بس لو هو اللي فتح الموضوع في رسالته الحالية. وماتعرضش عليه لعب.';
   const bit = bitGet(jid); if (bit && /نكت|هزر|كمّل|كمل|البت|ضحك|ههه/.test(String(lastText.get(jid) || ''))) x += '\nالنكتة دي شغالة في الشات ده من ' + bit.n + ' رسالة (' + (bit.last || '') + '). كمّلها وافتكر التفاصيل اللي اتقالت، وماتبدأش من الصفر.';
   if (String(jid).includes('@g.us')) { const gj = String(jid).split('|')[0]; const a = groupCtx.get(gj) || [];
-    console.log('MEM SCOPE', JSON.stringify({ chat: String(jid).slice(0, 26), memChars: memGet(jid).length, ctxLines: a.length, knownPeople: knownAll().length, speakerNamed: false }));
-    if (a.length) { const lines = a.slice(-14).map(x => 'حد: ' + x.t).join('\n'); x += '\nدي آخر رسايل الجروب (سياق بس، عشان تفهم الموضوع لو حد كمّله):\n' + lines + '\nرد على اللي بيكلمك انت بس، وكمّل نفس الموضوع اللي في الجروب لو هو كمّله، وماتفتحش موضوع جديد.' + '\nمهم: انت بترد جوه جروب على شخص واحد بس. كلّمه بصيغة المفرد، وممنوع تماماً تكتب أي اسم من أي حد في ردك: لا اسم اللي بيكلمك ولا اسم حد تاني في الجروب ولا أي اسم جايه في سياق الرسايل. ممنوع "أنتو" و"أنتم" و"كلكو" و"كلكم" و"جماعة" و"يا جماعة" و"يا شباب"، وممنوع ترد على أكتر من واحد أو تسلم على الجروب كله.'; } }
-  if (String(jid).includes('@g.us')) { const sp = (globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker; if (sp) { const kg = knownG(knownMatch(sp.ids, sp.names)) || guessGender((sp.names || [])[0] || '') || sp.gender || ''; if (kg === 'f' || kg === 'm') { x += '\nاللي بيكلمك دلوقتي في الجروب ده ' + (kg === 'f' ? 'بنت: كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك) وممنوع تماماً صيغة المذكر معاها.' : 'ولد: كلمه بصيغة المذكر (انت، عامل) وممنوع صيغة المؤنث معاه.') + ' ومتكتبش اسمه ولا أي اسم تاني في الرد. الكلام ده عن الشخص اللي بيكلمك انت بس، ومش عن باقي الجروب.'; } } }
+    console.log('MEM SCOPE', JSON.stringify({ chat: String(jid).slice(0, 26), memChars: memGet(jid).length, ctxLines: a.length, knownPeople: knownAll().length }));
+    if (a.length) { const lines = a.slice(-14).map(x => x.n + ': ' + x.t).join('\n'); x += '\nدي آخر رسايل الجروب (سياق بس، عشان تفهم الموضوع لو حد كمّله):\n' + lines + '\nرد على اللي بيكلمك انت بس، وكمّل نفس الموضوع اللي في الجروب لو هو كمّله، وماتفتحش موضوع جديد.' + '\nمهم: انت بترد جوه جروب على شخص واحد بس. كلّمه بصيغة المفرد وباسمه. ممنوع تماماً تتكلم بصيغة الجمع أو تنادي الجروب: ممنوع "أنتو" و"أنتم" و"كلكو" و"كلكم" و"جماعة" و"يا جماعة" و"يا شباب"، وممنوع ترد على أكتر من واحد أو تسلم على الجروب كله.'; } }
+  if (String(jid).includes('@g.us')) { const sp = (globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker; if (sp) { const kp = knownMatch(sp.ids, sp.names); const kg = knownG(kp); if (kg === 'f' || kg === 'm') { const kn = knownName(kp) || sp.name || ''; x += '\nاللي بيكلمك دلوقتي في الجروب ده ' + (kg === 'f' ? 'بنت اسمها "' + kn + '": كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك، يا ' + kn + ') وممنوع تماماً صيغة المذكر معاها، وناديها باسمها من وقت للتاني.' : 'ولد اسمه "' + kn + '": كلمه بصيغة المذكر (انت، عامل، يا ' + kn + ') وممنوع صيغة المؤنث معاه.') + ' الكلام ده عن الشخص اللي بيكلمك انت بس، ومش عن باقي الجروب.'; } } }
   { const nmf = String(jid).includes('@g.us') ? '' : contactNames.get(jid); if (nmf) { const grp2 = String(jid).includes('@g.us'); const gf = grp2 ? '' : genderOf(jid, nmf); const f1 = String(nmf).trim().split(/\s+/)[0];
-    if (gf === 'f') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه بنت. كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك) وممنوع تماماً صيغة المذكر معاها، ومتكتبش اسمها خالص، وخليك أدفى وأحنّ وأكتر هزار.';
+    if (gf === 'f') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه بنت اسمها ' + f1 + '. كلمها بصيغة المؤنث في كل جملة (انتي، عاملة، إنتي إيه أخبارك، يا ' + f1 + ') وممنوع تماماً صيغة المذكر معاها، وناديها باسمها من وقت للتاني، وخليك أدفى وأحنّ وأكتر هزار.';
     else if (gf === 'm') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه ولد اسمه ' + f1 + '. كلمه بصيغة المذكر في كل جملة (انت، عامل، إيه أخبارك يا ' + f1 + ') وممنوع تماماً صيغة المؤنث معاه، وناديه باسمه من وقت للتاني.';
     else x += '\nآخر حاجة: اسم اللي بتكلمه ' + f1 + '. لو مش واضح بنت ولا ولد كلمه بصيغة محايدة (ازيك، إيه أخبارك يا ' + f1 + ') وماتخمنش ومتستخدمش صيغة مؤنث ولا مذكر.'; } }
-  if (String(jid).includes('@g.us')) { const _sp = (globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker; if (_sp) { const _g = knownG(knownMatch(_sp.ids || [], _sp.names || [])) || guessGender(((_sp.names || [])[0]) || '') || _sp.gender || ''; x += '\nمهم جداً: الرسالة الجديدة اللي بترد عليها دلوقتي جاية من شخص واحد بس' + (_g === 'f' ? ' (بنت)' : _g === 'm' ? ' (ولد)' : '') + '. رد عليه هو شخصياً من غير ما تناديه بأي اسم، وممنوع تكتب أي اسم في الرد أصلاً: لا اسمه ولا اسم أي حد تاني في الجروب، ولا تاخد اسم من نص الرسالة (زي ما حد يكتب يا مكرم) ولا من اسم الحساب، ومتخلطش بينه وبين أي واحد اتكلم قبله.'; } }
+  if (String(jid).includes('@g.us')) { const _sp = (globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker; if (_sp) { const _ids = _sp.ids || []; const _nms = _sp.names || []; const _kp = knownMatch(_ids, _nms); const _nm = knownName(_kp) || parseFirstName(_nms[0] || '') || ''; if (_nm) { const _g = knownG(_kp); x += '\nمهم جداً: الرسالة الجديدة اللي بترد عليها دلوقتي جاية من "' + _nm + '"' + (_g === 'f' ? ' (بنت)' : _g === 'm' ? ' (ولد)' : '') + '. رد عليه هو شخصياً، ولو ناديته باسم ناديه "' + _nm + '"، ومتناديش أي حد تاني في الجروب باسمه، ومتخلطش بينه وبين أي واحد اتكلم قبله. ولو نص الرسالة نفسها فيه اسم حد تاني (زي ما حد يكتب يا مكرم)، فده مش اسم اللي بتكلمه ومش هو اللي بترد عليه: متوجهش ردك بالاسم ده ومتناديش غير \"' + _nm + '\".'; } } }
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
@@ -1139,12 +1139,12 @@ async function handle(sock, m) {
         let desc = '';
         try { if (m._buf) desc = await describeMedia(m._buf, 'image/webp'); } catch (e) { console.error('grp sticker desc err', e.message); }
         const label = '[ستيكر' + (desc ? ': ' + String(desc).slice(0, 160) : '') + ']';
-        { const _spk1 = speakerOf(m); groupPush(jid, '', label); }
+        { const _spk1 = speakerOf(m); groupPush(jid, _spk1.name || m.pushName || String(m.key.participant || '').split('@')[0], label); }
         console.log('GRP STICKER SEEN', JSON.stringify(String(desc).slice(0, 90)));
         const c0 = inner.stickerMessage?.contextInfo || {};
         const _ids0 = [String(sock.user?.id || '').split(':')[0], String(sock.user?.lid || '').split(':')[0], String(globalThis.myLid || '')].filter(Boolean);
         const addr0 = (c0.mentionedJid || []).map(String).some(j => _ids0.some(id => j.includes(id))) || !!(c0.participant && _ids0.some(id => String(c0.participant).includes(id)));
-        if (addr0) { return enqueue(sock, jid, m, '(حد) ' + label, jid, { buf: m._buf, mime: 'image/webp' }); }
+        if (addr0) { const _spk2 = speakerOf(m); const _nm2 = _spk2.name || String(m.key.participant || '').split('@')[0].slice(-4); return enqueue(sock, jid, m, '(' + _nm2 + ') ' + label, jid, { buf: m._buf, mime: 'image/webp' }); }
       }
       return;
     }
@@ -1185,7 +1185,7 @@ async function handle(sock, m) {
   let body = text.replace(new RegExp('@' + me, 'g'), '').trim();
   const hasPrefix = /^[.!\/]/.test(body);
   console.log('MSG', isGroup ? 'group' : 'dm', JSON.stringify(body.slice(0, 80)));
-  if (isGroup && body && !m.key.fromMe) { const _spk = speakerOf(m); groupPush(jid, '', body); }
+  if (isGroup && body && !m.key.fromMe) { const _spk = speakerOf(m); groupPush(jid, _spk.name || m.pushName || String(m.key.participant || '').split('@')[0], body); }
   { const ib = (globalThis.inbox = globalThis.inbox || []); ib.push({ t: new Date().toISOString(), jid: String(jid).slice(0, 40), grp: isGroup, from: String(m.key.participant || jid).split('@')[0], name: m.pushName || '', txt: String(body || '').slice(0, 90), mj: (ctx?.mentionedJid || []).map(x => String(x)).slice(0, 3), replyTo: String(ctx?.participant || '') }); while (ib.length > 25) ib.shift(); }
   if (isGroup) {
     if (GROUP_MODE === 'off') return;
@@ -1223,8 +1223,8 @@ async function handle(sock, m) {
     if (ls && fresh && STUDY_RE.test(body) && body.length < 220) { console.log('STUDY follow-up', ls.kind); return studyRun(sock, jid, m, ls, 'طلب صاحبك: ' + body + '. لو طلب شرح درس اشرحه: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(body)); }
   }
   if (!isGroup && !hasPrefix && !curMedia && !gstate.get(jid)) { const lc = await lookupCtx(body); if (lc) arg = arg + '\n[معلومات حية من النت، جاوب منها مباشرة بالعامية في سطرين أو تلاتة من غير ما تقول لقيت أو حسب البحث، وحط اللينك بس لو مهم. لو المعلومة مش واضحة قول كده بصراحة ومتألفش أرقام: ' + lc.slice(0, 7000) + ']'; }
-  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, arg, mkey, curMedia);
-  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, arg, mkey); }
+  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, mkey, curMedia);
+  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, mkey); }
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   switch (cmd) {
     case 'stklist': {
@@ -1250,7 +1250,7 @@ async function handle(sock, m) {
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()) }, { quoted: m });
     }
     case 'help': return reply(HELP);
-    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(arg, jid));
+    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
     case 'rps': case 'hang': case 'proverb': case 'who': case 'chain': case 'aki': case 'tr': case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': return startGame(sock, jid, m, cmd);
@@ -1548,7 +1548,7 @@ async function start0() {
   wipeMemoryOnce();
   if (process.env.RESET_SESSIONS === '1') { console.log('RESET_SESSIONS set, clearing signal sessions at boot'); clearSessionFiles('boot flag'); }
   try { const _mark = path.join('stickers', 'boot-clear.txt'); const _want = 'v2'; const _have = fs.existsSync(_mark) ? String(fs.readFileSync(_mark, 'utf8')).trim() : ''; if (_have !== _want) { console.log('BOOT CLEAR once', _want); clearSessionFiles('boot-once'); fs.writeFileSync(_mark, _want); scheduleBackup(); } else console.log('BOOT CLEAR already done', _have); } catch (e) { console.log('boot clear err', e.message); }
-  setTimeout(() => { try { globalThis.curSpeaker = { ids: ['7723005563023@s.whatsapp.net'], names: ['أميرة'], gender: 'f' }; const _sys = buildSys('120363000000000001@g.us', 0); globalThis.curSpeaker = null; const _anon = /ممنوع تكتب أي اسم/.test(_sys); const _fem = /مؤنث/.test(_sys); const _leak = /أميرة|amira/i.test(_sys); console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchAmira: !!knownMatch(['7723005563023@lid'], ['اميره', 'Rt.amira']), groupAnonLine: _anon, groupFemLine: _fem, nameLeak: _leak, ok: _anon && _fem && !_leak })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
+  setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchHerLid: !!knownMatch(['7723005563023@lid'], []), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
   if (process.env.SEED_STICKERS) {
     try {
       const r = await fetch('https://huggingface.co/datasets/' + process.env.SEED_STICKERS + '/resolve/main/state.tgz', { headers: { authorization: 'Bearer ' + HF_TOKEN } });
@@ -1584,12 +1584,11 @@ async function start0() {
         globalThis.pairCode = code;
         fs.writeFileSync('pairing_code.txt', code + '\n');
         globalThis.pairTries = (globalThis.pairTries || 0) + 1; console.log('PAIRING_CODE#' + globalThis.pairTries, code, '(bot number ' + PHONE + ')');
-        console.log('pairing code stays until it is used or expires (no auto refresh)');
       } catch (e) { console.error('pair err', e.message); }
     }, 3000);
   }
   sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
-    if (connection === 'open') { globalThis.waUp = true; globalThis.logoutCount = 0; globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -1597,7 +1596,7 @@ async function start0() {
       if (code === DisconnectReason.loggedOut) {
         globalThis.logoutCount = (globalThis.logoutCount || 0) + 1;
         console.log('logged out (401) #' + globalThis.logoutCount);
-        if (globalThis.logoutCount < 4) {
+        if (globalThis.logoutCount < 3) {
           const d = 8000 * globalThis.logoutCount;
           console.log('retrying the same login in', d, 'ms before wiping anything');
           setTimeout(() => { if (!globalThis.pairRestart) { globalThis.pairRestart = true; start().catch(e => console.error('retry start err', e.message)).then(() => { globalThis.pairRestart = false; }); } }, d);
@@ -1605,10 +1604,12 @@ async function start0() {
         }
         console.log('still logged out after retries; wiping auth and re-pairing');
         globalThis.noRestore = true; globalThis.logoutCount = 0; globalThis.pairTries = 0;
+        try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(path.join('stickers', 'no_restore.marker'), new Date().toISOString()); } catch {}
         try { fs.rmSync('auth', { recursive: true, force: true }); } catch (e) { console.error('auth wipe err', e.message); }
         if (!globalThis.pairRestart) { globalThis.pairRestart = true; setTimeout(() => { globalThis.pairRestart = false; start().catch(e => console.error('restart err', e.message)); }, 2000); }
         return;
       }
+      if (!sock.authState.creds.registered) { console.log('unregistered; waiting for the pairing code to be used, not reconnecting'); return; }
       if (!sock.authState.creds.registered) { console.log('unregistered; waiting for the pairing code to be used'); return; }
       if (globalThis.openedAt && Date.now() - globalThis.openedAt > 60000) { globalThis.closeCount = 0; globalThis.lastCloseCode = null; }
       const same = globalThis.lastCloseCode === code; globalThis.lastCloseCode = code;
