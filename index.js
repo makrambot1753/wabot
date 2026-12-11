@@ -1663,6 +1663,7 @@ async function start0() {
       const mid = m.key.remoteJid + '|' + m.key.id; const seen = (globalThis.seenMsg = globalThis.seenMsg || new Map());
       if (seen.has(mid)) { console.log('DUP message skipped', String(m.key.id).slice(0, 8)); continue; }
       seen.set(mid, Date.now()); if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
+      if (process.env.MUTE === '1') { const _mm = m.message || {}; const _mt = _mm.conversation || _mm.extendedTextMessage?.text || _mm.imageMessage?.caption || _mm.videoMessage?.caption || (Object.keys(_mm).find(k => k !== 'messageContextInfo') || 'media'); console.log('MSG IN (MUTED, no reply)', String(m.key.remoteJid), JSON.stringify(String(_mt).slice(0, 120))); continue; }
       const chain = (globalThis.chatChain = globalThis.chatChain || new Map()); const jk = m.key.remoteJid;
       const prev = chain.get(jk) || Promise.resolve();
       const cur = prev.then(() => Promise.race([handle(sock, m), new Promise(r => setTimeout(r, 90000))])).catch(e => console.error('handle err', e.message));
