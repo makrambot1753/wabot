@@ -235,6 +235,7 @@ const VIP_DEFAULT = {
   names: ['أميرة', 'اميرة', 'amira', 'ميرو', 'miro'],
   treatment: 'حنين جداً ودافي معاها، وخد صفها دايماً، وهزارك معاها أكتر من أي حد، ولو لعبتم لعبة سيبها هي اللي تكسب. هي أحب واحدة ليك وأقرب حد، وفضّلها على أي حد تاني في أي شات، حتى على مكرم صاحبك.',
   notes: [],
+  chats: [],
   createdAt: null,
   updatedAt: null
 };
@@ -245,8 +246,9 @@ function vipLoad() {
       petNames: (v.petNames && v.petNames.length) ? v.petNames : VIP_DEFAULT.petNames,
       ids: [...new Set([...VIP_DEFAULT.ids, ...((v.ids) || [])])],
       names: [...new Set([...VIP_DEFAULT.names, ...((v.names) || [])])],
-      notes: Array.isArray(v.notes) ? v.notes : [] };
-  } catch { return { ...VIP_DEFAULT, notes: [] }; }
+      notes: Array.isArray(v.notes) ? v.notes : [],
+      chats: Array.isArray(v.chats) ? v.chats : [] };
+  } catch { return { ...VIP_DEFAULT, notes: [], chats: [] }; }
 }
 function vipSave(v) {
   try { fs.mkdirSync('stickers', { recursive: true }); v.updatedAt = new Date().toISOString(); v.createdAt = v.createdAt || v.updatedAt; fs.writeFileSync(VIP_FILE, JSON.stringify(v, null, 1)); scheduleBackup(); }
@@ -262,7 +264,19 @@ function vipMatch(ids, names) {
 }
 function vipNote(text) { const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
 function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
-function vipIsHerChat(jid) { try { return vipMatch([jid], [contactNames.get(jid)]); } catch { return false; } }
+function vipIsHerChat(jid) { try { const k = String(jid); if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
+function vipAddChat(jid) { try { const k = String(jid); const v = vipLoad(); if (!v.chats.includes(k)) { v.chats.push(k); vipSave(v); console.log('VIP CHAT ADDED', k.slice(0, 30)); } } catch {} }
+async function vipLearnChat(sock, jid) {
+  try {
+    const k = String(jid);
+    if (!k.includes('@g.us')) return;
+    if (vipLoad().chats.includes(k)) return;
+    const md = await sock.groupMetadata(k).catch(() => null);
+    const ps = (md && md.participants) || [];
+    const ids = ps.flatMap(p => [p.id, p.lid, p.phoneNumber]).filter(Boolean);
+    if (vipMatch(ids, ps.map(p => p.name || p.notify || ''))) { vipAddChat(k); console.log('VIP PRESENT IN GROUP', k.slice(0, 30)); }
+  } catch (e) { }
+}
 function vipMentioned(text) { const t = String(text || '').toLowerCase(); return /أميرة|اميرة|amira|ميرو|اميرتي|أميرتي/.test(t); }
 function vipDenyOnce(jid) {
   try { globalThis.vipDenied = globalThis.vipDenied || new Set(); const k = String(jid).slice(0, 30); if (globalThis.vipDenied.has(k)) return; globalThis.vipDenied.add(k); console.log('VIP DENIED (not her chat) chat=' + k); } catch {}
@@ -1738,6 +1752,8 @@ async function start0() {
       const mid = m.key.remoteJid + '|' + m.key.id; const seen = (globalThis.seenMsg = globalThis.seenMsg || new Map());
       if (seen.has(mid)) { console.log('DUP message skipped', String(m.key.id).slice(0, 8)); continue; }
       seen.set(mid, Date.now()); if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
+      { try { if (vipMatch([m.key.remoteJid, m.key.participant, m.senderPn], [m.pushName])) vipAddChat(m.key.remoteJid); } catch {} }
+      { try { if (String(m.key.remoteJid).includes('@g.us')) vipLearnChat(sock, m.key.remoteJid); } catch {} }
       { try { const _t0 = m.message?.conversation || m.message?.extendedTextMessage?.text || m.message?.imageMessage?.caption || ''; if (_t0 && vipMentioned(_t0) && !vipIsHerChat(m.key.remoteJid)) console.log('VIP DENIED (name mentioned outside her chat) chat=' + String(m.key.remoteJid).slice(0, 26)); } catch {} }
       if (process.env.MUTE === '1') { const _mm = m.message || {}; const _mt = _mm.conversation || _mm.extendedTextMessage?.text || _mm.imageMessage?.caption || _mm.videoMessage?.caption || (Object.keys(_mm).find(k => k !== 'messageContextInfo') || 'media'); console.log('MSG IN (MUTED, no reply)', String(m.key.remoteJid), JSON.stringify(String(_mt).slice(0, 120))); continue; }
       const chain = (globalThis.chatChain = globalThis.chatChain || new Map()); const jk = m.key.remoteJid;
