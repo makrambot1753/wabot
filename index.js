@@ -304,7 +304,7 @@ function speakerCtx(jid) {
 }
 function amiraPresentRule(nm) {
   const who = nm ? '"' + nm + '"' : 'شخص تاني';
-  return '\nمهم جداً: أميرة موجودة في الشات ده بس مش هي اللي بتكلمك دلوقتي. اللي بيكلمك دلوقتي ' + who + ' (ولد). كلمه صحوبية عادية زي صاحبك، باسمه، من غير أي دلع ولا حنية زيادة، وممنوع تناديه بأي اسم من أسماء أميرة (أميرة، ميرو، أميرتي، روحي، قلبي، حياتي) وممنوع تعامله كأنه هي. متخلطش بينهم خالص: الدلع والقرب والحنية لأميرة بس لما هي اللي تكتب، والرسالة الحالية مش منها.';
+  return '\nمهم جداً: أميرة موجودة في الشات ده بس مش هي اللي بتكلمك دلوقتي. اللي بيكلمك دلوقتي ' + who + ' (ولد). كلمه صحوبية عادية زي صاحبك، باسمه، وبصيغة المذكر في كل جملة (انت، بتعمل، عامل، عايز، زعلان، تعبان) وممنوع تماماً إنتي أو أي صيغة مؤنث وهو اللي بتكلمك، ومن غير أي دلع ولا حنية زيادة، وممنوع تناديه بأي اسم من أسماء أميرة (أميرة، ميرو، أميرتي، روحي، قلبي، حياتي) وممنوع تعامله كأنه هي. متخلطش بينهم خالص: الدلع والقرب والحنية لأميرة بس لما هي اللي تكتب، والرسالة الحالية مش منها.';
 }
 function buildSys(jid, level) {
   const p = personaLoad(); let x = BASE_SYS;
@@ -1220,6 +1220,10 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   if (hadMedia) text += MEDIA_DIR;
   await typeAndSend(sock, jid, m, async () => { out = await ai(text, jid, level, media); return out; });
   if (hadMedia && (/^[\s\p{P}]*(جاهز|تمام|تم|اتحفظ|وصلني|ماشي|اوكي|ok)?[\s\p{P}]*$/iu.test(out.replace(/\[\[[^\]]*\]\]/g, '').replace(/\p{Extended_Pictographic}/gu, '').trim()) || /مش قادر أشوف|ما ظهرش|مش شايف|مش باين/.test(String(out)))) { console.log('MEDIA filler retry'); try { out = await ai(text + '\n[ردك السابق كان فاضي أو قلت إنك مش شايف المرفق. وصف المرفق مكتوب في النص فوق، اكتب دلوقتي رد حقيقي على محتواه من غير ما تقول إنك مش شايفه]', jid, level, media); } catch {} }
+  { const _sc3 = speakerCtx(jid); if (_sc3.isGrp && !_sc3.isHer && /(إنتي|انتي|أنتي|بتعملي|بتقولي|بتسخني|بتشجعي|بتضحكي|بتزعقي|مخليكي|ليكي|عليكي|معاكي)/.test(String(out || ''))) {
+      console.log('GENDER RETRY feminine address to male sender=' + (_sc3.nm || '?'));
+      try { const _r = await ai(text + '\n[اللي بيكلمك دلوقتي ولد، وردك السابق كان بصيغة المؤنث. اكتب الرد تاني بالمصري وبصيغة المذكر في كل جملة (انت، بتعمل، عامل، عايز، زعلان)، وممنوع إنتي ولا أي صيغة مؤنث وهو اللي بتكلمك.]', jid, level, media); if (_r && String(_r).trim()) out = _r; } catch (e) { console.log('GENDER RETRY err', e.message); }
+    } }
   console.log('SENDPATH', JSON.stringify({ grp: String(jid).endsWith('@g.us'), cleanLen: String(out || '').replace(/\[\[[^\]]*\]\]/g, '').trim().length, tag: null, model: lastModelUsed }));
   const tagM = out.match(/\[\[ستيكر:\s*([^\]]+)\]\]/); let tag = tagM ? tagM[1].trim() : null;
   const emoRe = /(?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]*)+/gu;
