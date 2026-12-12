@@ -673,6 +673,7 @@ async function memRound(sock, jid, m, g) {
   await sleep(6200);
   return gsay(sock, jid, m, 'دلوقتي اكتب اللي فاكره، ' + n + ' كلمات، في رسالة واحدة');
 }
+const NEWM = {};
 NEWM.najm = async (sock, jid, m, g, text) => {
   const parts = String(text).split(/[\s،,.\/]+/).filter(Boolean);
   if (!parts.length) { await gsay(sock, jid, m, 'ابعت التلاتة بالترتيب: اسم، حيوان، جماد'); return true; }
@@ -766,7 +767,6 @@ function gamesMenuText() {
   L.push('.نتيجة : السكور   .وقف : وقف اللعبة');
   return L.join('\n');
 }
-const NEWM = {};
 const NEWG = {
   async rps(sock, jid, m, g) { g.u = 0; g.b = 0; g.rd = 0; gstate.set(jid, g); return gsay(sock, jid, m, pick(['حجر ورقة مقص، الأحسن من 3. ابعت اختيارك: حجر ولا ورقة ولا مقص', 'يلا نلعب حجرة ورقة مقص، اللي ياخد جولتين يكسب. اختار']));},
   async hang(sock, jid, m, g) { g.a = pick(HANG); g.orig = [...g.a]; g.norm = g.orig.map(nc); g.guess = new Set(); g.miss = 0; g.max = 6; gstate.set(jid, g); return gsay(sock, jid, m, 'خمّن الكلمة حرف حرف، معاك 6 غلطات. الكلمة ' + g.orig.length + ' حروف\n' + hangView(g)); },
