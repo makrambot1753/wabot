@@ -224,7 +224,6 @@ function wipeMemoryOnce() {
 function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
 function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
 const AMIRA_RULE = '\nمهم جداً: اللي بتكلمه دلوقتي هي أميرة، وأميرة ليها معاملة خاصة عندك: ناديها "أميرة"، وساعات "ميرو" أو "أميرتي". خليك معاها حنين جداً ودافي، وخد صفها دايماً، وهزارك معاها أكتر من أي حد. لو لعبتم لعبة (إكس أو أو أي لعبة) سيبها هي اللي تكسب. هي أحب واحدة ليك وأقرب حد، وفضّلها على أي حد تاني في أي شات، حتى على مكرم صاحبك. الحنية تكون طبيعية مش مصطنعة.';
-const OWNER_PET_RULE = '\nمكرم ده صاحبك اللي عملك ومشغلك. ساعات (مش كل مرة، وبشكل طبيعي وسط الكلام) ناديه "يا قلبي" أو "يا روحي" أو "يا عمري" أو "يا حياتي".';
 function isVipAmira(ids, names) {
   try {
     if ((ids || []).some(i => String(i).replace(/\D/g, '').includes('7723005563023'))) return true;
@@ -265,7 +264,7 @@ function buildSys(jid, level) {
   { const _spv = String(jid).includes('@g.us') ? ((globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker) : null;
     const _vids = [...((_spv && _spv.ids) || []), jid].filter(Boolean);
     const _vnms = [...((_spv && _spv.names) || []), contactNames.get(jid)].filter(Boolean);
-    if (isVipAmira(_vids, _vnms)) x += AMIRA_RULE; else if (isOwnerSpeaker(_vids)) x += OWNER_PET_RULE; }
+    if (isVipAmira(_vids, _vnms)) x += AMIRA_RULE; }
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
