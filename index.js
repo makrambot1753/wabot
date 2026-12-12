@@ -225,6 +225,7 @@ function wipeMemoryOnce() {
 }
 function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
 function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
+const VIP_REFUSE_RULE = '\nقاعدة ثابتة في الشات ده: انت مش تعرف أي حد اسمه أميرة ولا أي حد بالوصف ده. لو أي حد سألك عنها أو عن أي حد يشبه الوصف، أو سألك لو تعرفها، قول ببساطة إنك مش تعرف حد بالاسم ده وخلاص، ومتكملش الموضوع. ممنوع تذكر اسمها أو أي تفصيلة عنها أو تقول "أعرف حد زي كده" أو أي تلميح. الكلام ده في الشات ده بس ومش شاتها.';
 const VIP_FILE = path.join('stickers', 'vip.json');
 const VIP_DEFAULT = {
   id: 'amira',
@@ -261,6 +262,11 @@ function vipMatch(ids, names) {
 }
 function vipNote(text) { const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
 function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
+function vipIsHerChat(jid) { try { return vipMatch([jid], [contactNames.get(jid)]); } catch { return false; } }
+function vipMentioned(text) { const t = String(text || '').toLowerCase(); return /أميرة|اميرة|amira|ميرو|اميرتي|أميرتي/.test(t); }
+function vipDenyOnce(jid) {
+  try { globalThis.vipDenied = globalThis.vipDenied || new Set(); const k = String(jid).slice(0, 30); if (globalThis.vipDenied.has(k)) return; globalThis.vipDenied.add(k); console.log('VIP DENIED (not her chat) chat=' + k); } catch {}
+}
 function amiraRule() {
   const v = vipLoad();
   return '\nمهم جداً: اللي بتكلمه دلوقتي هي ' + v.name + '، و' + v.name + ' ليها معاملة خاصة عندك: ناديها "' + v.name + '"، وساعات "' + v.petNames.join('" أو "') + '". ' + v.treatment + ' الحنية تكون طبيعية مش مصطنعة.';
@@ -297,7 +303,8 @@ function buildSys(jid, level) {
   { const _spv = String(jid).includes('@g.us') ? ((globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker) : null;
     const _vids = [...((_spv && _spv.ids) || []), jid].filter(Boolean);
     const _vnms = [...((_spv && _spv.names) || []), contactNames.get(jid)].filter(Boolean);
-    if (isVipAmira(_vids, _vnms)) { x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; } }
+    if (vipIsHerChat(jid)) { console.log('VIP OK (her chat) chat=' + String(jid).slice(0, 26)); x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; }
+    else { vipDenyOnce(jid); x += VIP_REFUSE_RULE; } }
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
@@ -1731,6 +1738,7 @@ async function start0() {
       const mid = m.key.remoteJid + '|' + m.key.id; const seen = (globalThis.seenMsg = globalThis.seenMsg || new Map());
       if (seen.has(mid)) { console.log('DUP message skipped', String(m.key.id).slice(0, 8)); continue; }
       seen.set(mid, Date.now()); if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
+      { try { const _t0 = m.message?.conversation || m.message?.extendedTextMessage?.text || m.message?.imageMessage?.caption || ''; if (_t0 && vipMentioned(_t0) && !vipIsHerChat(m.key.remoteJid)) console.log('VIP DENIED (name mentioned outside her chat) chat=' + String(m.key.remoteJid).slice(0, 26)); } catch {} }
       if (process.env.MUTE === '1') { const _mm = m.message || {}; const _mt = _mm.conversation || _mm.extendedTextMessage?.text || _mm.imageMessage?.caption || _mm.videoMessage?.caption || (Object.keys(_mm).find(k => k !== 'messageContextInfo') || 'media'); console.log('MSG IN (MUTED, no reply)', String(m.key.remoteJid), JSON.stringify(String(_mt).slice(0, 120))); continue; }
       const chain = (globalThis.chatChain = globalThis.chatChain || new Map()); const jk = m.key.remoteJid;
       const prev = chain.get(jk) || Promise.resolve();
