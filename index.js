@@ -181,7 +181,7 @@ function knownG(p) { return p ? String(p.g || p.gender || '').toLowerCase().char
 function knownName(p) { if (!p) return ''; const nm = p.first || p.name || (p.names || [])[0] || ''; return parseFirstName(nm) || String(nm).trim(); }
 function purgeKnown() {
   console.log('KNOWN PURGE skipped (names allowed)');
-  if (true) { knownReload(); return; }
+  if (true) { knownReload(); vipEnsure('skipped by purge'); return; }
   const bad = (p) => { if (!p) return false; try {
     const ids = [p.num, p.phone, p.lid, ...(p.ids || [])].filter(Boolean).map(x => String(x).replace(/\D/g, ''));
     if (ids.some(i => i.includes('7723005563023'))) return true;
@@ -212,6 +212,7 @@ async function forceCleanBackup() {
   } catch (e) { console.error('clean backup err', e.message); }
 }
 function wipeMemoryOnce() {
+  vipEnsure('before memory wipe');
   const marker = path.join('stickers', 'reset_v2.marker');
   try { if (fs.existsSync(marker)) { console.log('MEMORY WIPE already done'); return; } } catch {}
   const targets = ['stickers/memory.json', 'stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json'];
@@ -219,20 +220,52 @@ function wipeMemoryOnce() {
   for (const f of targets) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch (e) { console.error('wipe err', f, e.message); } }
   try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(marker, new Date().toISOString()); } catch {}
   knownReload();
-  console.log('MEMORY WIPED files=' + n + ' (memory, bits, known, gender, people, scores)');
+  vipEnsure('after memory wipe');
+  console.log('MEMORY WIPED files=' + n + ' (memory, bits, known, gender, people, scores) - VIP entry kept');
 }
 function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
 function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
-const AMIRA_RULE = '\nمهم جداً: اللي بتكلمه دلوقتي هي أميرة، وأميرة ليها معاملة خاصة عندك: ناديها "أميرة"، وساعات "ميرو" أو "أميرتي". خليك معاها حنين جداً ودافي، وخد صفها دايماً، وهزارك معاها أكتر من أي حد. لو لعبتم لعبة (إكس أو أو أي لعبة) سيبها هي اللي تكسب. هي أحب واحدة ليك وأقرب حد، وفضّلها على أي حد تاني في أي شات، حتى على مكرم صاحبك. الحنية تكون طبيعية مش مصطنعة.';
-function isVipAmira(ids, names) {
+const VIP_FILE = path.join('stickers', 'vip.json');
+const VIP_DEFAULT = {
+  id: 'amira',
+  name: 'أميرة',
+  petNames: ['ميرو', 'أميرتي'],
+  ids: ['7723005563023'],
+  names: ['أميرة', 'اميرة', 'amira', 'ميرو', 'miro'],
+  treatment: 'حنين جداً ودافي معاها، وخد صفها دايماً، وهزارك معاها أكتر من أي حد، ولو لعبتم لعبة سيبها هي اللي تكسب. هي أحب واحدة ليك وأقرب حد، وفضّلها على أي حد تاني في أي شات، حتى على مكرم صاحبك.',
+  notes: [],
+  createdAt: null,
+  updatedAt: null
+};
+function vipLoad() {
   try {
-    if ((ids || []).some(i => String(i).replace(/\D/g, '').includes('7723005563023'))) return true;
-    return (names || []).some(n => /أميرة|اميرة|amira|ميرو|miro/i.test(String(n)));
+    const v = JSON.parse(fs.readFileSync(VIP_FILE, 'utf8'));
+    return { ...VIP_DEFAULT, ...v,
+      petNames: (v.petNames && v.petNames.length) ? v.petNames : VIP_DEFAULT.petNames,
+      ids: [...new Set([...VIP_DEFAULT.ids, ...((v.ids) || [])])],
+      names: [...new Set([...VIP_DEFAULT.names, ...((v.names) || [])])],
+      notes: Array.isArray(v.notes) ? v.notes : [] };
+  } catch { return { ...VIP_DEFAULT, notes: [] }; }
+}
+function vipSave(v) {
+  try { fs.mkdirSync('stickers', { recursive: true }); v.updatedAt = new Date().toISOString(); v.createdAt = v.createdAt || v.updatedAt; fs.writeFileSync(VIP_FILE, JSON.stringify(v, null, 1)); scheduleBackup(); }
+  catch (e) { console.error('vip save err', e.message); }
+}
+function vipEnsure(reason) { const v = vipLoad(); vipSave(v); console.log('VIP LOADED', v.id, v.name, 'ids=' + v.ids.join(','), 'notes=' + v.notes.length, reason ? '(' + reason + ')' : ''); return v; }
+function vipMatch(ids, names) {
+  const v = vipLoad();
+  try {
+    if ((ids || []).some(i => { const d = String(i).replace(/\D/g, ''); return d && v.ids.some(x => d.includes(String(x))); })) return true;
+    return (names || []).some(n => { const s = String(n).toLowerCase(); return v.names.some(x => s.includes(String(x).toLowerCase())); });
   } catch { return false; }
 }
-function isOwnerSpeaker(ids) {
-  try { return (ids || []).some(i => { const d = String(i).replace(/\D/g, ''); return d.includes('201114209242') || d.includes('131551106977981'); }); } catch { return false; }
+function vipNote(text) { const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
+function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
+function amiraRule() {
+  const v = vipLoad();
+  return '\nمهم جداً: اللي بتكلمه دلوقتي هي ' + v.name + '، و' + v.name + ' ليها معاملة خاصة عندك: ناديها "' + v.name + '"، وساعات "' + v.petNames.join('" أو "') + '". ' + v.treatment + ' الحنية تكون طبيعية مش مصطنعة.';
 }
+function isVipAmira(ids, names) { return vipMatch(ids, names); }
 function buildSys(jid, level) {
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
@@ -264,7 +297,7 @@ function buildSys(jid, level) {
   { const _spv = String(jid).includes('@g.us') ? ((globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker) : null;
     const _vids = [...((_spv && _spv.ids) || []), jid].filter(Boolean);
     const _vnms = [...((_spv && _spv.names) || []), contactNames.get(jid)].filter(Boolean);
-    if (isVipAmira(_vids, _vnms)) x += AMIRA_RULE; }
+    if (isVipAmira(_vids, _vnms)) { x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; } }
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
@@ -272,9 +305,10 @@ const GAMEW = /لعب|لعبة|العاب|ألعاب|سكور|نتيجة|كسب|
 const STOPW = new Set(['انا','انت','انتي','هو','هي','احنا','على','عن','في','من','مع','ده','دي','دا','ايه','اللي','مش','كان','كانت','بس','كل','حاجة','حاجات','كلام','قال','بتاع','عشان','لو','ولا','او','و','يا','بقى','بقي','لسه','تاني','كويس','جدا','خالص','اوي']);
 const memWords = (t) => String(t || '').split(/[^\u0600-\u06FFa-zA-Z0-9]+/).map(w => nrm(w).replace(/^ال/, '')).filter(w => w.length > 3 && !STOPW.has(w));
 function memHit(mem, msg) { const m = new Set(memWords(msg)); if (!m.size) return false; return memWords(mem).some(w => m.has(w)); }
-const memGet = (j) => { try { return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
+const memGet = (j) => { try { if (vipMatch([j], [contactNames.get(j)])) return vipNotes(); return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
 function memNote(j, user, bot) {
-  if (!j || String(j).endsWith('@g.us')) return; const c = (memCnt.get(j) || 0) + 1; memCnt.set(j, c);
+  if (!j || String(j).endsWith('@g.us')) return;
+  if (vipMatch([j], [contactNames.get(j)])) { vipNote('هي: ' + String(user).slice(0, 200) + ' | انت: ' + String(bot).slice(0, 160)); return; } const c = (memCnt.get(j) || 0) + 1; memCnt.set(j, c);
   const buf = (memNote.b = memNote.b || new Map()); const a = buf.get(j) || []; a.push('هو: ' + String(user).slice(0, 300), 'انت: ' + String(bot).slice(0, 200)); while (a.length > 8) a.shift(); buf.set(j, a);
   if (c % 3 !== 0) return;
   (async () => { try {
@@ -1588,6 +1622,7 @@ async function start0() {
   await restoreState();
   purgeKnown();
   wipeMemoryOnce();
+  vipEnsure('boot');
   if (process.env.RESET_SESSIONS === '1') { console.log('RESET_SESSIONS set, clearing signal sessions at boot'); clearSessionFiles('boot flag'); }
   try { const _mark = path.join('stickers', 'boot-clear.txt'); const _want = 'v2'; const _have = fs.existsSync(_mark) ? String(fs.readFileSync(_mark, 'utf8')).trim() : ''; if (_have !== _want) { console.log('BOOT CLEAR once', _want); clearSessionFiles('boot-once'); fs.writeFileSync(_mark, _want); scheduleBackup(); } else console.log('BOOT CLEAR already done', _have); } catch (e) { console.log('boot clear err', e.message); }
   setTimeout(() => { try { globalThis.curSpeaker = { ids: [], names: ['Rt.amira'] }; const _ok = buildSys('120363000000000001@g.us', 0).includes('كلمها بصيغة المؤنث'); globalThis.curSpeaker = null; console.log('KNOWN CHECK', JSON.stringify({ list: knownAll().map(x => x.name || x.first || ''), matchRtAmira: !!knownMatch([], ['Rt.amira']), matchAmiraAr: !!knownMatch([], ['اميره']), matchHerLid: !!knownMatch(['7723005563023@lid'], []), matchMakram: !!knownMatch([], ['Makram Salah']), groupFemLine: _ok })); } catch (e) { console.log('KNOWN CHECK ERR', e.message); } }, 9000);
