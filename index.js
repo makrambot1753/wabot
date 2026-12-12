@@ -180,6 +180,8 @@ function knownMatch(ids, names) {
 function knownG(p) { return p ? String(p.g || p.gender || '').toLowerCase().charAt(0) : ''; }
 function knownName(p) { if (!p) return ''; const nm = p.first || p.name || (p.names || [])[0] || ''; return parseFirstName(nm) || String(nm).trim(); }
 function purgeKnown() {
+  console.log('KNOWN PURGE skipped (names allowed)');
+  if (true) { knownReload(); return; }
   const bad = (p) => { if (!p) return false; try {
     const ids = [p.num, p.phone, p.lid, ...(p.ids || [])].filter(Boolean).map(x => String(x).replace(/\D/g, ''));
     if (ids.some(i => i.includes('7723005563023'))) return true;
@@ -221,6 +223,17 @@ function wipeMemoryOnce() {
 }
 function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
 function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
+const AMIRA_RULE = '\nمهم جداً: اللي بتكلمه دلوقتي هي أميرة، وأميرة ليها معاملة خاصة عندك: ناديها "أميرة"، وساعات "ميرو" أو "أميرتي". خليك معاها حنين جداً ودافي، وخد صفها دايماً، وهزارك معاها أكتر من أي حد. لو لعبتم لعبة (إكس أو أو أي لعبة) سيبها هي اللي تكسب. هي أحب واحدة ليك وأقرب حد، وفضّلها على أي حد تاني في أي شات، حتى على مكرم صاحبك. الحنية تكون طبيعية مش مصطنعة.';
+const OWNER_PET_RULE = '\nمكرم ده صاحبك اللي عملك ومشغلك. ساعات (مش كل مرة، وبشكل طبيعي وسط الكلام) ناديه "يا قلبي" أو "يا روحي" أو "يا عمري" أو "يا حياتي".';
+function isVipAmira(ids, names) {
+  try {
+    if ((ids || []).some(i => String(i).replace(/\D/g, '').includes('7723005563023'))) return true;
+    return (names || []).some(n => /أميرة|اميرة|amira|ميرو|miro/i.test(String(n)));
+  } catch { return false; }
+}
+function isOwnerSpeaker(ids) {
+  try { return (ids || []).some(i => { const d = String(i).replace(/\D/g, ''); return d.includes('201114209242') || d.includes('131551106977981'); }); } catch { return false; }
+}
 function buildSys(jid, level) {
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
@@ -249,6 +262,10 @@ function buildSys(jid, level) {
     else if (gf === 'm') x += '\nآخر حاجة وأهم حاجة: اللي بتكلمه ولد اسمه ' + f1 + '. كلمه بصيغة المذكر في كل جملة (انت، عامل، إيه أخبارك يا ' + f1 + ') وممنوع تماماً صيغة المؤنث معاه، وناديه باسمه من وقت للتاني.';
     else x += '\nآخر حاجة: اسم اللي بتكلمه ' + f1 + '. لو مش واضح بنت ولا ولد كلمه بصيغة محايدة (ازيك، إيه أخبارك يا ' + f1 + ') وماتخمنش ومتستخدمش صيغة مؤنث ولا مذكر.'; } }
   if (String(jid).includes('@g.us')) { const _sp = (globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker; if (_sp) { const _ids = _sp.ids || []; const _nms = _sp.names || []; const _kp = knownMatch(_ids, _nms); const _nm = knownName(_kp) || parseFirstName(_nms[0] || '') || ''; if (_nm) { const _g = knownG(_kp); x += '\nمهم جداً: الرسالة الجديدة اللي بترد عليها دلوقتي جاية من "' + _nm + '"' + (_g === 'f' ? ' (بنت)' : _g === 'm' ? ' (ولد)' : '') + '. رد عليه هو شخصياً، ولو ناديته باسم ناديه "' + _nm + '"، ومتناديش أي حد تاني في الجروب باسمه، ومتخلطش بينه وبين أي واحد اتكلم قبله. ولو نص الرسالة نفسها فيه اسم حد تاني (زي ما حد يكتب يا مكرم)، فده مش اسم اللي بتكلمه ومش هو اللي بترد عليه: متوجهش ردك بالاسم ده ومتناديش غير \"' + _nm + '\".'; } } }
+  { const _spv = String(jid).includes('@g.us') ? ((globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker) : null;
+    const _vids = [...((_spv && _spv.ids) || []), jid].filter(Boolean);
+    const _vnms = [...((_spv && _spv.names) || []), contactNames.get(jid)].filter(Boolean);
+    if (isVipAmira(_vids, _vnms)) x += AMIRA_RULE; else if (isOwnerSpeaker(_vids)) x += OWNER_PET_RULE; }
   return x;
 }
 const MEM_FILE = path.join('stickers', 'memory.json'); const memCnt = new Map();
@@ -523,14 +540,29 @@ async function gai(sys, user) {
 const TITLES = /^(eng|dr|mr|mrs|ms|prof|rt|cap|lt|sir|madam|مهندس|مهندسه|دكتور|دكتوره|استاذ|استاذه|أ|ا|م|د)\.?\s+/i;
 const LAT = { amira: 'أميرة', makram: 'مكرم', mohamed: 'محمد', mohammed: 'محمد', muhammad: 'محمد', ahmed: 'أحمد', ahmad: 'أحمد', mahmoud: 'محمود', mostafa: 'مصطفى', mustafa: 'مصطفى', ali: 'علي', omar: 'عمر', amr: 'عمرو', hassan: 'حسن', hussein: 'حسين', ibrahim: 'إبراهيم', islam: 'إسلام', youssef: 'يوسف', yusuf: 'يوسف', karim: 'كريم', kareem: 'كريم', khaled: 'خالد', tarek: 'طارق', tarek: 'طارق', sherif: 'شريف', hany: 'هاني', ramy: 'رامي', sara: 'سارة', sarah: 'سارة', mona: 'منى', maryam: 'مريم', mariam: 'مريم', fatma: 'فاطمة', fatima: 'فاطمة', nour: 'نور', noor: 'نور', noha: 'نهى', hana: 'هنا', heba: 'هبة', rana: 'رنا', dina: 'دينا', aya: 'آية', salma: 'سلمى', yara: 'يارا', malak: 'ملك', nada: 'ندى', shaimaa: 'شيماء', doaa: 'دعاء', esraa: 'إسراء', menna: 'منة', asmaa: 'أسماء', basma: 'بسمة', nesma: 'نسمة', amal: 'أمل', eman: 'إيمان', iman: 'إيمان', hoda: 'هدى', dalia: 'داليا', ghada: 'غادة', hanan: 'حنان', samar: 'سمر', shahd: 'شهد', farida: 'فريدة', layla: 'ليلى', laila: 'ليلى', mai: 'مي', may: 'مي', reem: 'ريم', roaa: 'رؤى', soha: 'سها', toka: 'تقى', tasneem: 'تسنيم', youmna: 'يمنى', yomna: 'يمنى' };
 function parseFirstName(raw) {
-  let t = noEmoji(String(raw || '').normalize('NFKC')).replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ').replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let t = noEmoji(String(raw || '').normalize('NFKC'))
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
   for (let i = 0; i < 4; i++) { const b = t.replace(TITLES, '').trim(); if (b === t) break; t = b; }
-  const first = (t.split(' ').filter(Boolean)[0] || '').trim();
-  if (!first) return '';
-  const lat = first.toLowerCase().replace(/[^a-z]/g, '');
-  if (lat && /^[a-z]+$/.test(lat)) { if (LAT[lat]) return LAT[lat]; return lat.length >= 3 ? first : ''; }
-  if (first.replace(/\s/g, '').length < 3) return '';
-  return first;
+  const words = t.split(' ').filter(Boolean);
+  if (!words.length) return '';
+  const pickOne = (w) => {
+    const lat = w.toLowerCase().replace(/[^a-z]/g, '');
+    if (lat && /^[a-z]+$/.test(lat)) {
+      if (LAT[lat]) return LAT[lat];
+      const keys = Object.keys(LAT).filter(k => k.length >= 3 && lat.startsWith(k)).sort((a, b) => b.length - a.length);
+      if (keys.length) return LAT[keys[0]];
+      return lat.length >= 3 ? w : '';
+    }
+    if (w.replace(/\s/g, '').length < 3) return '';
+    return w;
+  };
+  for (const w of words) { const r = pickOne(w); if (r) return r; }
+  return '';
 }
 function cleanName(n) {
   let t = noEmoji(String(n || '')).replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[0-9_@#|+*~^=<>\[\]{}\/\\-]+/g, ' ').replace(/[.،,]+\s*$/g, ' ').replace(/\s+/g, ' ').trim();
@@ -584,8 +616,9 @@ function xoMinimax(b, turn) {
   for (let i = 0; i < 9; i++) if (!b[i]) { b[i] = turn; const r = xoMinimax(b, turn === 'O' ? 'X' : 'O'); b[i] = ''; const s2 = r.s; if (!best || (turn === 'O' ? s2 > best.s : s2 < best.s)) best = { s: s2, m: i }; }
   return best;
 }
-function xoBotMove(b) {
+function xoBotMove(b, soft) {
   const free = b.map((v, i) => v ? -1 : i).filter(i => i >= 0);
+  if (soft) return pick(free);
   if (Math.random() < 0.3) return pick(free); // sometimes plays a casual move so the user can win
   return xoMinimax([...b], 'O').m;
 }
@@ -605,7 +638,8 @@ async function xoMove(sock, jid, m, g, n) {
   };
   if (w === 'X') return finish('user', pick(['برافو عليك، كسبتني. لعبتها صح', 'كسبتني المرة دي، حركة ذكية منك', 'مبروك، المرة الجاية مش هسهلها عليك']));
   if (w === 'draw') return finish('draw', pick(['تعادل، لعبتها حلو', 'مفيش غالب ولا مغلوب المرة دي']));
-  const bm = xoBotMove(b); b[bm] = 'O'; w = xoWinner(b);
+  const _soft = isVipAmira([m.key.participant, m.senderPn, m.key.remoteJid, m.pushName].filter(Boolean), [m.pushName]);
+  const bm = xoBotMove(b, _soft); b[bm] = 'O'; w = xoWinner(b);
   if (w === 'O') return finish('bot', pick(['المرة دي ليا، بس كنت قريب منك. تحب نعيد؟', 'فزت المرة دي، حظك المرة الجاية']));
   if (w === 'draw') return finish('draw', pick(['تعادل، لعبتها حلو', 'مفيش غالب ولا مغلوب المرة دي']));
   await gsay(sock, jid, m, pick(['لعبت في ' + (bm + 1), 'أنا في ' + (bm + 1), 'دوري، حطيت في ' + (bm + 1)]) + '\n' + xoBoard(b) + '\nدورك');
