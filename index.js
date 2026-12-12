@@ -471,7 +471,7 @@ const HELP = `*🤖 أوامر البوت* (ابدأ بنقطة . أو منشن�
 .مساعدة : القائمة دي
 في الخاص ممكن تكلمني عادي من غير أوامر 😉`;
 
-const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'بصوت': 'speak', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'حيوان': 'najm', 'جماد': 'najm', 'ذاكرة': 'mem', 'ذاكره': 'mem', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'حجر': 'rps', 'حجرة': 'rps', 'حجره': 'rps', 'تخمين': 'hang', 'مثل': 'proverb', 'امثال': 'proverb', 'أمثال': 'proverb', 'مين': 'who', 'سلسلة': 'chain', 'سلسله': 'chain', 'اسالني': 'aki', 'اسألني': 'aki', 'معلومات': 'tr', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
+const ALIAS = { 'سؤال': 'ai', 'ai': 'ai', 'نكتة': 'joke', 'نكته': 'joke', 'joke': 'joke', 'لغز': 'riddle', 'حل': 'answer', 'لعبة': 'game', 'لعبه': 'game', 'خمن': 'guess', 'اغنية': 'song', 'اغنيه': 'song', 'song': 'song', 'صورة': 'img', 'صوره': 'img', 'img': 'img', 'ستيكر': 'sticker', 'بصوت': 'speak', 'شرح': 'study', 'اشرح': 'study', 'بحث': 'lookup', 'صوت': 'vidaudio', 'صوتي': 'vidaudio', 'فويس': 'vidvoice', 'sticker': 'sticker', 'مساعدة': 'help', 'استيكراتي': 'stklist', 'ستيكراتي': 'stklist', 'استيكر': 'stkpick', 'وسم': 'stktag', 'رابط': 'url', 'مساعده': 'help', 'help': 'help', 'اوامر': 'help', 'الاوامر': 'help', 'تريفيا': 'trivia', 'مسابقة': 'trivia', 'فك': 'scr', 'كلمة': 'scr', 'خيرني': 'wyr', 'تحدي': 'dare', 'عشرين': 'tq', 'حيوان': 'najm', 'جماد': 'najm', 'ذاكرة': 'mem', 'ذاكره': 'mem', 'عكس': 'opp', 'جمع': 'jam', 'حساب': 'calc', 'ناقص': 'miss', 'صح': 'tf', 'نرد': 'dice', 'عملة': 'coin', 'نتيجة': 'score', 'ترتيب': 'score', 'وقف': 'stop', 'سيبك': 'stop', 'العاب': 'games', 'اكس': 'xo', 'إكس': 'xo', 'xo': 'xo', 'اكساو': 'xo', 'الالعاب': 'games', 'حجر': 'rps', 'حجرة': 'rps', 'حجره': 'rps', 'تخمين': 'hang', 'مثل': 'proverb', 'امثال': 'proverb', 'أمثال': 'proverb', 'مين': 'who', 'سلسلة': 'chain', 'سلسله': 'chain', 'اسالني': 'aki', 'اسألني': 'aki', 'معلومات': 'tr', 'ألعاب': 'games', 'اكس_او': 'xo', 'ألعاب': 'games', 'لعب': 'games', 'شخصية': 'p_show', 'نبرة': 'p_tone', 'قاعدة': 'p_rule', 'عبارة': 'p_phrase', 'كلامي': 'p_sample', 'امسح': 'p_del', 'تصفير': 'p_reset', 'باسورد': 'p_pw' };
 
 
 let lastEmoji = '';
@@ -747,6 +747,25 @@ const NAJM_L = ['ب','ت','ج','ح','خ','د','ر','س','ش','ص','ط','ع','ف'
 const NAJM_CATS = ['اسم', 'حيوان', 'جماد'];
 const sameLetter = (w, L) => { const eq = (c) => (c === 'ا' || c === 'أ' || c === 'إ' || c === 'آ') ? 'ا' : c === 'ة' ? 'ه' : c === 'ى' ? 'ي' : c; const a = nrm(w).replace(/^ال/, ''); const b = nrm(L); return !!(a && b && eq(a[0]) === eq(b[0])); };
 const MEM_W = ['تفاحة','قمر','كرسي','نهر','ساعة','مفتاح','قطة','شمس','بحر','كتاب','باب','ليمون','حصان','نجمة','قهوة','طيارة','مدرسة','موبايل','عربية','شجرة'];
+const OPP = [['كبير','صغير'],['طويل','قصير'],['سعيد','زعلان'],['قوي','ضعيف'],['نضيف','وسخ'],['قديم','جديد'],['سريع','بطيء'],['حلو','وحش'],['فوق','تحت'],['ليل','نهار']];
+const JAM = [['كتاب','كتب'],['بيت','بيوت'],['ولد','اولاد'],['بنت','بنات'],['مدرسة','مدارس'],['شجرة','شجر'],['عصفور','عصافير'],['قلم','اقلام']];
+const TF = [['القاهرة عاصمة مصر',1],['الشمس بتطلع من الغرب',0],['النيل أطول نهر في العالم',1],['القطة بتربي ضفادع',0],['الجليد بيدوب في الشمس',1],['السنة فيها 12 شهر',1],['البطريق بيطير',0],['الذهب لونه فضي',0],['الماء بيتجمد في الشمس',0],['الفيوم محافظة مصرية',1]];
+const GAMES_MENU = [
+  ['كلمات', [['فك','كلمة مبعثرة','scr'],['تخمين','المشنقة','hang'],['مثل','كمل المثل','proverb'],['سلسلة','الكلمة اللي تبدأ بآخر حرف','chain'],['حيوان','اسم حيوان جماد','najm'],['عكس','عكس الكلمة','opp'],['جمع','جمع الكلمة','jam'],['اطول','الكلمة الأطول',null],['حروف','كلمة من الحروف',null]]],
+  ['أرقام وحساب', [['لعبة','تخمين الرقم','num'],['حساب','الحساب السريع','calc'],['ناقص','الرقم الناقص','miss'],['اعلى','أعلى وأقل',null],['ارقام','سلسلة الأرقام',null],['ضرب','ضرب سريع',null]]],
+  ['ذكاء وذاكرة', [['ذاكرة','تحدي الذاكرة','mem'],['لغز','الفوازير','riddle'],['مين','من أنا','who'],['عشرين','عشرين سؤال','tq'],['صورتين','الفرق بين الصورتين',null],['ترتيب','ترتيب الأحداث',null]]],
+  ['ثقافة ومعلومات', [['مسابقة','أسئلة ثقافية','trivia'],['معلومات','تحدي المعلومات','tr'],['صح','صح ولا غلط','tf'],['فيلم','خمن الفيلم من الإيموجي',null],['اغنية','خمن الأغنية',null],['عواصم','عواصم وبلاد',null],['تاريخ','تاريخ بالسنين',null]]],
+  ['سرعة وحظ', [['حجر','حجر ورقة مقص','rps'],['نرد','النرد','dice'],['عملة','عملة','coin'],['اكس','إكس أو','xo'],['اول','أول واحد يجاوب',null],['سباق','سباق الحروف',null]]],
+];
+function gamesMenuText() {
+  console.log('GAMES MENU requested');
+  const L = ['🎮 الألعاب:'];
+  let n = 0, on = 0;
+  for (const [grp, items] of GAMES_MENU) { L.push('\n*' + grp + '*'); for (const [cmd, name, type] of items) { n++; if (type) on++; L.push((type ? '✅' : '🔜') + ' .' + cmd + ' : ' + name); } }
+  L.push('\nشغالة دلوقتي: ' + on + ' من ' + n + '. ✅ شغالة، 🔜 بكرة.');
+  L.push('.نتيجة : السكور   .وقف : وقف اللعبة');
+  return L.join('\n');
+}
 const NEWM = {};
 const NEWG = {
   async rps(sock, jid, m, g) { g.u = 0; g.b = 0; g.rd = 0; gstate.set(jid, g); return gsay(sock, jid, m, pick(['حجر ورقة مقص، الأحسن من 3. ابعت اختيارك: حجر ولا ورقة ولا مقص', 'يلا نلعب حجرة ورقة مقص، اللي ياخد جولتين يكسب. اختار']));},
@@ -757,6 +776,13 @@ const NEWG = {
   async aki(sock, jid, m, g) { g.hist = []; g.qn = 0; g.guesses = 0; gstate.set(jid, g); const q1 = await akiNext(g); g.cur = q1; return gsay(sock, jid, m, 'فكر في حاجة أو شخص أو حيوان أو مكان، ومتقوليش. أنا هسألك أسئلة وإنت جاوب بـ ايوه أو لا أو ممكن\nأول سؤال: ' + q1); },
   async najm(sock, jid, m, g) { g.L = pick(NAJM_L); g.cats = NAJM_CATS; gstate.set(jid, g); return gsay(sock, jid, m, 'اسم حيوان جماد. الحرف: ' + g.L + '\nابعت التلاتة في رسالة واحدة بالترتيب: اسم، حيوان، جماد'); },
   async mem(sock, jid, m, g) { g.level = 1; return memRound(sock, jid, m, g); },
+  async opp(sock, jid, m, g) { const r = pick(OPP); g.q = r[0]; g.a = [r[1]]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, 'عكس كلمة "' + r[0] + '" إيه؟'); },
+  async jam(sock, jid, m, g) { const r = pick(JAM); g.q = r[0]; g.a = [r[1]]; g.tries = 0; g.max = 3; gstate.set(jid, g); return gsay(sock, jid, m, 'جمع كلمة "' + r[0] + '" إيه؟'); },
+  async calc(sock, jid, m, g) { const a = 2 + Math.floor(Math.random() * 18), b = 2 + Math.floor(Math.random() * 18); g.a = [String(a + b)]; g.tries = 0; g.max = 2; gstate.set(jid, g); return gsay(sock, jid, m, 'بسرعة: ' + a + ' + ' + b + ' = كام؟'); },
+  async miss(sock, jid, m, g) { const st = 1 + Math.floor(Math.random() * 5), step = 1 + Math.floor(Math.random() * 4); const seq = [st, st + step, st + 2 * step, st + 3 * step, st + 4 * step]; const i = 2 + Math.floor(Math.random() * 2); g.a = [String(seq[i])]; g.tries = 0; g.max = 2; gstate.set(jid, g); return gsay(sock, jid, m, 'الرقم الناقص: ' + seq.map((v, k) => k === i ? '?' : v).join(' ، ')); },
+  async tf(sock, jid, m, g) { const r = pick(TF); g.a = r[1] ? ['صح','صحيح','ايوه','اه','true'] : ['غلط','لأ','لا','false']; g.q = r[0]; g.tries = 0; g.max = 2; gstate.set(jid, g); return gsay(sock, jid, m, 'صح ولا غلط: ' + r[0]); },
+  async dice(sock, jid, m, g) { const d = 1 + Math.floor(Math.random() * 6); gstate.delete(jid); return gsay(sock, jid, m, 'النرد: ' + d + ' 🎲'); },
+  async coin(sock, jid, m, g) { gstate.delete(jid); return gsay(sock, jid, m, pick(['عملة طلعت: ملك 👑', 'عملة طلعت: كتاب 📖'])); },
   async tr(sock, jid, m, g) { g.order = shufArr(TRIVIA).slice(0, 5); g.i = 0; g.score = 0; g.tries = 0; g.a = g.order[0][1]; gstate.set(jid, g); return gsay(sock, jid, m, 'تحدي المعلومات: 5 أسئلة وأحسب لك السكور. السؤال 1: ' + g.order[0][0]); },
 };
 function chainEnd(w) { const a = [...AN(w)]; return a[a.length - 1]; }
@@ -870,7 +896,7 @@ async function gameMove(sock, jid, m, text) {
     const base = diff <= 5 ? pickNR('close', LINES.close) : diff > 40 ? pickNR('far', LINES.far) : pickNR(n < g.n ? 'hi' : 'lo', n < g.n ? LINES.hi : LINES.lo);
     await gsay(sock, jid, m, base + (diff <= 5 ? (n < g.n ? '، فوق شوية' : '، تحت شوية') : '') + '. فاضلك ' + left); return true;
   }
-  if (g.type === 'riddle' || g.type === 'trivia' || g.type === 'scr') {
+  if (g.type === 'riddle' || g.type === 'trivia' || g.type === 'scr' || g.type === 'opp' || g.type === 'jam' || g.type === 'calc' || g.type === 'miss' || g.type === 'tf') {
     const answers = (Array.isArray(g.a) ? g.a : [g.a]).map(nrm);
     const ok = answers.some(a => t === a || t.split(' ').includes(a) || (a.length > 3 && t.includes(a)));
     g.tries++;
@@ -1389,13 +1415,13 @@ async function handle(sock, m) {
     case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
-    case 'rps': case 'hang': case 'proverb': case 'who': case 'chain': case 'aki': case 'tr': case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': case 'najm': case 'mem': return startGame(sock, jid, m, cmd);
+    case 'rps': case 'hang': case 'proverb': case 'who': case 'chain': case 'aki': case 'tr': case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': case 'najm': case 'mem': case 'opp': case 'jam': case 'calc': case 'miss': case 'tf': case 'dice': case 'coin': return startGame(sock, jid, m, cmd);
     case 'game': return startGame(sock, jid, m, 'num');
     case 'answer': { const g = gstate.get(jid); if (!g) return reply('مفيش لعبة شغالة، اكتب .العاب'); return gameMove(sock, jid, m, 'سيبك'); }
     case 'guess': { if (!gstate.get(jid)) return reply('ابدأ لعبة الأول بـ .لعبة'); return gameMove(sock, jid, m, arg); }
     case 'stop': { if (!gstate.get(jid)) return reply('مفيش لعبة شغالة أصلاً'); return gameMove(sock, jid, m, 'سيبك'); }
     case 'score': { const c = scoresAll()[jid]; if (!c) return reply('لسه محدش كسب ولا خسر، ابدأ لعبة بـ .العاب'); const l = Object.values(c).sort((x, y) => y.w - x.w); return reply('النتيجة:\n' + l.map((p, i) => (i + 1) + '. ' + p.name + ' : كسب ' + p.w + ' وخسر ' + p.l).join('\n')); }
-    case 'games': return reply('العابي:\n.حجر : حجرة ورقة مقص (الأحسن من 3)\n.تخمين : خمّن الكلمة حرف حرف\n.مثل : أكمل المثل\n.مين : مين ده (3 تلميحات)\n.سلسلة : سلسلة الكلمات\n.اسالني : فكر في حاجة وأنا أخمنها\n.معلومات : تحدي المعلومات (5 أسئلة)\n.اكس او .لعبة (خمن الرقم) .لغز .مسابقة .فك .خيرني .تحدي .عشرين (انت اللي تسألني)\n.نتيجة : السكور  .وقف : وقف اللعبة');
+    case 'games': return reply(gamesMenuText());
     case 'img': {
       if (!arg) return reply('اكتب وصف الصورة، مثلاً: .صورة قطة في الفضاء');
       await reply(pick(['ثواني وهجيبهالك','بجهزها دلوقتي','استنى شوية وهتوصلك']));
