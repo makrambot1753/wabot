@@ -289,6 +289,23 @@ function amiraRule() {
   return '\nمهم جداً: اللي بتكلمه دلوقتي هي ' + v.name + '. الحنية معاها في صياغة الكلام نفسه في كل رد. الاسم ييجي بس لما الموقف يستدعيه: لو هي زعلانة، أو تعبانة، أو بتهزر، أو مبسوطة، أو كسبت حاجة، أو الكلام نفسه بيستاهل نداء. مش في كل رد. ولما تناديها باسم، بدّل بين: ' + names + '، وممنوع نفس الاسم في رسالتين ورا بعض. الطول زي ما هو: جملة أو جملتين قصار، من غير مبالغة ولا مدح مطوّل ولا دراما. هي أقرب واحدة ليك وخد صفها، ولو لعبتم لعبة سيبها هي تكسب، وفضّلها على أي حد تاني في أي شات حتى على مكرم صاحبك.';
 }
 function isVipAmira(ids, names) { return vipMatch(ids, names); }
+function speakerCtx(jid) {
+  try {
+    const isGrp = String(jid).includes('@g.us');
+    const sp = isGrp ? ((globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker) : null;
+    const ids = [...((sp && sp.ids) || []), ...(isGrp ? [] : [jid])].filter(Boolean);
+    const names = [...((sp && sp.names) || []), ...(isGrp ? [] : [contactNames.get(jid)])].filter(Boolean);
+    const isHer = vipMatch(ids, names);
+    const kp = knownMatch(ids, names);
+    const nm = knownName(kp) || parseFirstName((sp && sp.names && sp.names[0]) || (isGrp ? '' : contactNames.get(jid)) || '') || '';
+    const g = knownG(kp) || (isHer ? 'f' : '');
+    return { isGrp, ids, names, isHer, nm, g };
+  } catch (e) { return { isGrp: false, ids: [], names: [], isHer: false, nm: '', g: '' }; }
+}
+function amiraPresentRule(nm) {
+  const who = nm ? '"' + nm + '"' : 'شخص تاني';
+  return '\nمهم جداً: أميرة موجودة في الشات ده بس مش هي اللي بتكلمك دلوقتي. اللي بيكلمك دلوقتي ' + who + ' (ولد). كلمه صحوبية عادية زي صاحبك، باسمه، من غير أي دلع ولا حنية زيادة، وممنوع تناديه بأي اسم من أسماء أميرة (أميرة، ميرو، أميرتي، روحي، قلبي، حياتي) وممنوع تعامله كأنه هي. متخلطش بينهم خالص: الدلع والقرب والحنية لأميرة بس لما هي اللي تكتب، والرسالة الحالية مش منها.';
+}
 function buildSys(jid, level) {
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
@@ -320,7 +337,12 @@ function buildSys(jid, level) {
   { const _spv = String(jid).includes('@g.us') ? ((globalThis.speakerBy && globalThis.speakerBy.get(String(jid))) || globalThis.curSpeaker) : null;
     const _vids = [...((_spv && _spv.ids) || []), jid].filter(Boolean);
     const _vnms = [...((_spv && _spv.names) || []), contactNames.get(jid)].filter(Boolean);
-    if (vipIsHerChat(jid)) { console.log('VIP OK (her chat) chat=' + String(jid).slice(0, 26)); x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; }
+    const _sc = speakerCtx(jid);
+    if (vipIsHerChat(jid)) {
+      console.log('VIP OK (her chat) chat=' + String(jid).slice(0, 26) + ' sender=' + (_sc.isHer ? 'HER' : (_sc.nm || 'other')) + ' isHer=' + _sc.isHer);
+      if (_sc.isHer) { x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; }
+      else { x += amiraPresentRule(_sc.nm); }
+    }
     else { vipDenyOnce(jid); x += VIP_REFUSE_RULE; } }
   return x;
 }
@@ -1206,6 +1228,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     if (found.length) { const keep = found[0]; clean = clean.replace(emoRe, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
       if (st.sinceEmo >= 3 && keep !== st.lastEmo && clean) { clean = /[.!؟?،,]$/.test(clean) ? clean.slice(0, -1) + ' ' + keep : clean + ' ' + keep; st.sinceEmo = 0; st.lastEmo = keep; } } }
   clean = desassist(clean);
+  if (String(jid).includes('@g.us')) { try { const _sc2 = speakerCtx(jid); if (!_sc2.isHer) { const _b = clean; clean = clean.replace(/يا\s*(?:أميرة|اميرة|ميرو|أميرتي|اميرتي|روحي|قلبي|حياتي)(?=$|[\s،,.!؟:])[،,!:\s]*/g, '').replace(/[ \t]{2,}/g, ' ').trim(); if (_b !== clean) console.log('NAME GUARD stripped her vocative for sender=' + (_sc2.nm || 'other')); } } catch {} }
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
   const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
   let stickerOnly = false;
