@@ -77,6 +77,7 @@ if (process.env.PORT) {
 const PHONE = process.env.BOT_PHONE || '201105331753';
 const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
+const WA_PROFILE_NAME = process.env.WA_PROFILE_NAME || 'Makram_dev';
 const GROUP_MODE = process.env.GROUP_MODE || 'mention';
 if (process.env.BOT_LID) globalThis.myLid = String(process.env.BOT_LID); else if (!globalThis.myLid) globalThis.myLid = '246527482142949';
 const groupLast = new Map();
@@ -1798,7 +1799,7 @@ async function start0() {
         } catch (e) { globalThis.pairingMode = false; console.error('pair err', e.message); }
       })();
     }
-    if (connection === 'open') { globalThis.waUp = true; globalThis.pairingMode = false; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.pairingMode = false; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(WA_PROFILE_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
