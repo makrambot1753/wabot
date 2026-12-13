@@ -1202,14 +1202,8 @@ function desassist(t) {
 
 async function converse(sock, jid, m, text, mkey, media = null) {
   if (String(jid).endsWith('@g.us')) console.log('CONVERSE group', JSON.stringify(String(text).slice(0, 60)));
-  const st = heatOf(mkey, 0); let level = levelOf(st);
-  if (!String(jid).endsWith('@g.us') && level <= 1 && !gstate.get(jid) && Math.random() < 0.28) { try { sock.sendMessage(jid, { text: pick(PRELINES) }).catch(() => {}); } catch (e) {} }
-  if (level >= 1) st.wasHot = true;
-  else if (st.wasHot && st.heat < 1.5) { st.wasHot = false; level = 4; }
-  if (level === 3 && !(media && media.mime === 'image/webp')) {
-    st.sinceReply++;
-    if (st.sinceReply < 4 && Math.random() < 0.75) { console.log('IGNORED (annoyed) heat', st.heat.toFixed(1)); return sock.sendMessage(jid, { react: { text: pick(['😐', '🙄', '😮‍💨']), key: m.key } }).catch(() => {}); }
-  }
+  const st = heatOf(mkey, 0); let level = 0; // flood protection removed: always answer, never escalate to annoyed mode
+  if (!String(jid).endsWith('@g.us') && !gstate.get(jid) && Math.random() < 0.28) { try { sock.sendMessage(jid, { text: pick(PRELINES) }).catch(() => {}); } catch (e) {} }
   st.sinceReply = 0;
   let out = '';
   const FOLLOW = /صور|الصوره|ستيكر|اقرا|اقرأ|شوف|بص|دي |ده |دا |ودا|ايه ده|اي ده|مين ده|مكتوب|فيها|تاني/;
@@ -1417,7 +1411,7 @@ async function handle(sock, m) {
   const react = (e) => sock.sendMessage(jid, { react: { text: e, key: m.key } }).catch(() => {});
   const casual = !hasPrefix && body.length < 25 && /ه{3,}|شكر|تسلم|ميرسي|تمام|ماشي|اوكي|ok|😂|🤣|حلو|جامد|برافو|❤|👍/i.test(body);
   if (!hasPrefix && body.length < 40 && MOODS.some(([re]) => re.test(body)) && Math.random() < 0.35) { const x = stickerFor(body); if (x) { await sleep(900 + Math.random() * 1200); return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); } }
-  if (casual && Math.random() < 0.6) { await sleep(800 + Math.random() * 1500); return react(reactionFor(body)); }
+  if (casual) { await sleep(600 + Math.random() * 900); try { react(reactionFor(body)); } catch (e) {} } // react, then still answer in words
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   if (isGroup) groupLast.set(jid, Date.now());
