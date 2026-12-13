@@ -1251,7 +1251,7 @@ function enqueue(sock, jid, m, text, mkey, media = null) {
   if (!(media && media.mime === 'image/webp')) heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
   p.msgs.push(text); p.m = m; if (media) p.media = media; clearTimeout(p.timer);
-  const wait = Date.now() - p.first > 7000 ? 300 : 1500 + Math.random() * 1000;
+  const wait = Date.now() - p.first > 7000 ? 300 : 600 + Math.random() * 300;
   p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
   pend.set(jid, p);
 }
