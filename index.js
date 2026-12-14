@@ -294,7 +294,7 @@ function vipMatch(ids, names) {
 }
 function vipNote(text) { if (PLAIN) return; const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
 function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
-function vipIsHerChat(jid) { try { const k = String(jid); if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
+function vipIsHerChat(jid) { try { const k = String(jid); if (funChat(k)) return true; if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
 function vipAddChat(jid) { try { const k = String(jid); const v = vipLoad(); if (!v.chats.includes(k)) { v.chats.push(k); vipSave(v); console.log('VIP CHAT ADDED', k.slice(0, 30)); } } catch {} }
 async function vipLearnChat(sock, jid) {
   try {
@@ -335,7 +335,7 @@ function amiraPresentRule(nm) {
   return '\nمهم جداً: أميرة موجودة في الشات ده بس مش هي اللي بتكلمك دلوقتي. اللي بيكلمك دلوقتي ' + who + ' (ولد). كلمه صحوبية عادية زي صاحبك، باسمه، وبصيغة المذكر في كل جملة (انت، بتعمل، عامل، عايز، زعلان، تعبان) وممنوع تماماً إنتي أو أي صيغة مؤنث وهو اللي بتكلمك، ومن غير أي دلع ولا حنية زيادة، وممنوع تناديه بأي اسم من أسماء أميرة (أميرة، ميرو، أميرتي، روحي، قلبي، حياتي) وممنوع تعامله كأنه هي. متخلطش بينهم خالص: الدلع والقرب والحنية لأميرة بس لما هي اللي تكتب، والرسالة الحالية مش منها.';
 }
 function buildSys(jid, level) {
-  if (PLAIN && !funChat(jid)) return PLAIN_SYS;
+  if (PLAIN && !speakerCtx(jid).isHer) return PLAIN_SYS;
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
   if (p.rules?.length) x += '\nقواعد إضافية من صاحب البوت (التزم بيها):\n- ' + p.rules.join('\n- ');
@@ -370,7 +370,7 @@ function buildSys(jid, level) {
     if (vipIsHerChat(jid)) {
       console.log('VIP OK (her chat) chat=' + String(jid).slice(0, 26) + ' sender=' + (_sc.isHer ? 'HER' : (_sc.nm || 'other')) + ' isHer=' + _sc.isHer);
       if (_sc.isHer) { x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; }
-      else { x += amiraPresentRule(_sc.nm); }
+      else if (String(jid).includes('@g.us')) { x += amiraPresentRule(_sc.nm); } else { x += '\nانت تعرف أميرة، صاحبة مكرم. لو سألك عنها قول بجملة قصيرة إنك تعرفها وإنها صاحبته، من غير تفاصيل ولا حنين ولا كلام عنها من نفسك.'; }
     }
     else { vipDenyOnce(jid); x += VIP_REFUSE_RULE; } }
   return x;
