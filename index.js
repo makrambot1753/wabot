@@ -18,24 +18,6 @@ import { execFileSync } from 'child_process';
 const HF_TOKEN = process.env.HF_TOKEN || '';
 const HF_DATASET = process.env.HF_DATASET || '';
 const SELF_URL = process.env.SELF_URL || '';
-function purgePlainData(reason) {
-  const t = ['stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json', 'stickers/vip.json'];
-  let n = 0;
-  for (const f of t) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch {} }
-  try { fs.rmSync(path.join('stickers', 'img'), { recursive: true, force: true }); } catch {}
-  try { knownReload(); } catch {}
-  if (n) console.log('PLAIN PURGE ' + reason + ' removed=' + n);
-}
-function seedMemory() {
-  try {
-    const seed = process.env.MEMORY_SEED || '';
-    if (!seed) return;
-    if (fs.existsSync(MEM_FILE)) return;
-    fs.mkdirSync('stickers', { recursive: true });
-    fs.writeFileSync(MEM_FILE, seed);
-    console.log('MEMORY SEEDED from env, bytes=' + seed.length);
-  } catch (e) { console.error('memory seed err', e.message); }
-}
 async function restoreState() {
   if (globalThis.noRestore) { console.log('RESTORE SKIPPED (repair mode)'); return; }
   try { if (fs.existsSync(path.join('stickers', 'no_restore.marker'))) { console.log('RESTORE SKIPPED (dead login marker)'); return; } } catch {}
@@ -46,18 +28,16 @@ async function restoreState() {
     fs.writeFileSync('/tmp/state.tgz', Buffer.from(await r.arrayBuffer()));
     execFileSync('tar', ['xzf', '/tmp/state.tgz']);
     console.log('STATE RESTORED');
-    if (PLAIN) purgePlainData('after restore');
   } catch (e) { console.error('restore failed', e.message); }
 }
 let backupTimer = null;
-function tarAllow() { const list = ['auth']; try { for (const f of fs.readdirSync('stickers')) { if (f === 'index.json' || f === 'botlid.txt' || f === 'memory.json' || f === 'reset_v3.marker' || /\.webp$/.test(f)) list.push('stickers/' + f); } } catch {} return list; }
 function scheduleBackup() {
   if (!HF_TOKEN || !HF_DATASET) return;
   clearTimeout(backupTimer);
   backupTimer = setTimeout(async () => {
     if (!globalThis.waUp) { console.log('BACKUP skipped (not connected)'); return; }
     try {
-      execFileSync('tar', ['czf', '/tmp/state.tgz', ...tarAllow()]);
+      execFileSync('tar', ['czf', '/tmp/state.tgz', 'auth', 'stickers']);
       const { uploadFile } = await import('@huggingface/hub');
       await uploadFile({ repo: { type: 'dataset', name: HF_DATASET }, credentials: { accessToken: HF_TOKEN }, file: { path: 'state.tgz', content: new Blob([fs.readFileSync('/tmp/state.tgz')]) }, commitTitle: 'state backup' });
       console.log('STATE BACKED UP');
@@ -97,12 +77,6 @@ if (process.env.PORT) {
 const PHONE = process.env.BOT_PHONE || '201105331753';
 const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
-const WA_PROFILE_NAME = process.env.WA_PROFILE_NAME || 'Makram_dev';
-const PLAIN = process.env.PLAIN_MODE !== '0';
-const FUN_CHATS = new Set(['131551106977981@lid', '131551106977981', '201114209242@s.whatsapp.net', '201114209242', '120363416435528081@g.us', '7723005563023@lid', '7723005563023', '201099130538@s.whatsapp.net', '201099130538']);
-const funChat = (jid) => { const k = String(jid || ''); return FUN_CHATS.has(k) || FUN_CHATS.has(k.split('@')[0]); };
-const PLAIN_SYS = `انت مساعد ذكاء اصطناعي بترد على واتساب. ردودك قصيرة ومباشرة، جملة أو اتنين بالعامية المصرية، وعلى قد السؤال.
-قواعد ثابتة: متستخدمش أسماء دلع ولا كلام حنين ولا غزل ولا مجاملات زايدة. متناديش حد باسمه ومتفتكرش أسماء ولا معلومات عن أي حد. مفيش شخصية ولا مزاج ولا هزار عن الخطوبة أو الجواز. متبعتش ستيكرات خالص ولا تبدأ ألعاب في الرد العادي؛ لو حد طلب لعبة صريح اعمله. متقولش إنك بوت ولا تشرح قدراتك ولا حدودك. متخترعش معلومات، ولو مش عارف قول مش عارف.`;
 const GROUP_MODE = process.env.GROUP_MODE || 'mention';
 if (process.env.BOT_LID) globalThis.myLid = String(process.env.BOT_LID); else if (!globalThis.myLid) globalThis.myLid = '246527482142949';
 const groupLast = new Map();
@@ -171,7 +145,7 @@ const M_NAMES = /^(محمد|احمد|أحمد|محمود|مصطفى|مصطفي|�
 const GEN_FILE = path.join('stickers', 'gender.json');
 const genAll = () => { try { return JSON.parse(fs.readFileSync(GEN_FILE, 'utf8')); } catch { return {}; } };
 const genGet = (k) => { try { return genAll()[k] || ''; } catch { return ''; } };
-function genSet(k, v) { if (PLAIN) return; try { const a = genAll(); a[k] = v; fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(GEN_FILE, JSON.stringify(a)); scheduleBackup(); console.log('GENDER set', String(k).slice(-8), v); } catch (e) { console.error('gen err', e.message); } }
+function genSet(k, v) { try { const a = genAll(); a[k] = v; fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(GEN_FILE, JSON.stringify(a)); scheduleBackup(); console.log('GENDER set', String(k).slice(-8), v); } catch (e) { console.error('gen err', e.message); } }
 function guessGender(full) {
   const parts = String(full).replace(/[^\u0600-\u06FFa-zA-Z ]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!parts.length) return '';
   const f = parts[0].replace(/[\u064B-\u0652]/g, '');
@@ -233,7 +207,7 @@ function purgeKnown() {
 async function forceCleanBackup() {
   if (!HF_TOKEN || !HF_DATASET) return;
   try {
-    execFileSync('tar', ['czf', '/tmp/state.tgz', ...tarAllow()]);
+    execFileSync('tar', ['czf', '/tmp/state.tgz', 'auth', 'stickers']);
     const { uploadFile } = await import('@huggingface/hub');
     await uploadFile({ repo: { type: 'dataset', name: HF_DATASET }, credentials: { accessToken: HF_TOKEN }, file: { path: 'state.tgz', content: new Blob([fs.readFileSync('/tmp/state.tgz')]), commitTitle: 'clean state after logout' } });
     console.log('CLEAN STATE UPLOADED (dead login removed from backup)');
@@ -241,17 +215,17 @@ async function forceCleanBackup() {
 }
 function wipeMemoryOnce() {
   vipEnsure('before memory wipe');
-  const marker = path.join('stickers', 'reset_v3.marker');
+  const marker = path.join('stickers', 'reset_v2.marker');
   try { if (fs.existsSync(marker)) { console.log('MEMORY WIPE already done'); return; } } catch {}
-  const targets = ['stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json', 'stickers/img', 'stickers/persona.json'];
+  const targets = ['stickers/memory.json', 'stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json'];
   let n = 0;
   for (const f of targets) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch (e) { console.error('wipe err', f, e.message); } }
   try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(marker, new Date().toISOString()); } catch {}
   knownReload();
-  console.log('MEMORY WIPED files=' + n + ' (plain mode: memory, bits, known, gender, people, scores, vip, img, persona)');
-  try { forceCleanBackup(); } catch (e) { console.error('clean backup err', e.message); }
+  vipEnsure('after memory wipe');
+  console.log('MEMORY WIPED files=' + n + ' (memory, bits, known, gender, people, scores) - VIP entry kept');
 }
-function knownSave(list) { if (PLAIN) return false; try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
+function knownSave(list) { try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
 function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
 const VIP_REFUSE_RULE = '\nقاعدة ثابتة في الشات ده: انت مش تعرف أي حد اسمه أميرة ولا أي حد بالوصف ده. لو أي حد سألك عنها أو عن أي حد يشبه الوصف، أو سألك لو تعرفها، قول ببساطة إنك مش تعرف حد بالاسم ده وخلاص، ومتكملش الموضوع. ممنوع تذكر اسمها أو أي تفصيلة عنها أو تقول "أعرف حد زي كده" أو أي تلميح. الكلام ده في الشات ده بس ومش شاتها.';
 const VIP_FILE = path.join('stickers', 'vip.json');
@@ -271,6 +245,7 @@ function vipLoad() {
   try {
     const v = JSON.parse(fs.readFileSync(VIP_FILE, 'utf8'));
     return { ...VIP_DEFAULT, ...v,
+      name: VIP_DEFAULT.name,
       petNames: (v.petNames && v.petNames.length) ? v.petNames : VIP_DEFAULT.petNames,
       ids: [...new Set([...VIP_DEFAULT.ids, ...((v.ids) || [])])],
       names: [...new Set([...VIP_DEFAULT.names, ...((v.names) || [])])],
@@ -279,22 +254,20 @@ function vipLoad() {
   } catch { return { ...VIP_DEFAULT, notes: [], chats: [] }; }
 }
 function vipSave(v) {
-  if (PLAIN) return;
   try { fs.mkdirSync('stickers', { recursive: true }); v.updatedAt = new Date().toISOString(); v.createdAt = v.createdAt || v.updatedAt; fs.writeFileSync(VIP_FILE, JSON.stringify(v, null, 1)); scheduleBackup(); }
   catch (e) { console.error('vip save err', e.message); }
 }
-function vipEnsure(reason) { if (PLAIN) return { ...VIP_DEFAULT }; const v = vipLoad(); vipSave(v); console.log('VIP LOADED', v.id, v.name, 'ids=' + v.ids.join(','), 'notes=' + v.notes.length, reason ? '(' + reason + ')' : ''); return v; }
+function vipEnsure(reason) { const v = vipLoad(); vipSave(v); console.log('VIP LOADED', v.id, v.name, 'ids=' + v.ids.join(','), 'notes=' + v.notes.length, reason ? '(' + reason + ')' : ''); return v; }
 function vipMatch(ids, names) {
-  if (PLAIN && !(ids || []).some(i => funChat(i))) return null;
   const v = vipLoad();
   try {
     if ((ids || []).some(i => { const d = String(i).replace(/\D/g, ''); return d && v.ids.some(x => d.includes(String(x))); })) return true;
     return (names || []).some(n => { const s = String(n).toLowerCase(); return v.names.some(x => s.includes(String(x).toLowerCase())); });
   } catch { return false; }
 }
-function vipNote(text) { if (PLAIN) return; const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
+function vipNote(text) { const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
 function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
-function vipIsHerChat(jid) { try { const k = String(jid); if (funChat(k)) return true; if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
+function vipIsHerChat(jid) { try { const k = String(jid); if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
 function vipAddChat(jid) { try { const k = String(jid); const v = vipLoad(); if (!v.chats.includes(k)) { v.chats.push(k); vipSave(v); console.log('VIP CHAT ADDED', k.slice(0, 30)); } } catch {} }
 async function vipLearnChat(sock, jid) {
   try {
@@ -312,11 +285,9 @@ function vipDenyOnce(jid) {
   try { globalThis.vipDenied = globalThis.vipDenied || new Set(); const k = String(jid).slice(0, 30); if (globalThis.vipDenied.has(k)) return; globalThis.vipDenied.add(k); console.log('VIP DENIED (not her chat) chat=' + k); } catch {}
 }
 function amiraRule() {
-  return '\nاللي بتكلمك دلوقتي هي أميرة، وأقرب واحدة ليك. الحنية معاها في صياغة الكلام نفسه في كل رد، من غير مبالغة ولا مدح مطوّل ولا دراما. جملة أو اتنين قصار.\n'
-  + 'اسمها دايماً "أميرة"، وممنوع تسميها بأي اسم تاني جه من حسابها أو من الديسكريبشن (زي rt أو amira mohamed) وممنوع تناديها بلقب.\n'
-  + 'لما الموقف يستدعي نداء (زعلانة، تعبانة، بتهزر، مبسوطة، كسبت حاجة) بدّل بين: أميرة، ميرو، أميرتي، روحي. ممنوع نفس الاسم في رسالتين ورا بعض، وممنوع اسم في كل رد.\n'
-  + 'أمثلة على النبرة المطلوبة: لو بتتكلم عادي "أيوه الكلام صح، بس راجعي الرقم التاني". لو زعلانة "معلش يا روحي، سيبك منه". لو بتهزر "هههه ميرو بتضرب تاني 😂". لو تعبانة "خدي بالك من نفسك يا أميرتي، وارتاحي شوية وأنا معاكي".\n'
-  + 'الحنية والكلام الدافي ده ليها هي بس. ممنوع تماماً تستخدمه مع أي حد تاني في أي شات.';
+  const v = vipLoad();
+  const names = [...new Set([v.name, ...v.petNames, 'روحي', 'قلبي', 'حياتي'])].join('، ');
+  return '\nمهم جداً: اللي بتكلمه دلوقتي هي ' + v.name + '. الحنية معاها في صياغة الكلام نفسه في كل رد. الاسم ييجي بس لما الموقف يستدعيه: لو هي زعلانة، أو تعبانة، أو بتهزر، أو مبسوطة، أو كسبت حاجة، أو الكلام نفسه بيستاهل نداء. مش في كل رد. ولما تناديها باسم، بدّل بين: ' + names + '، وممنوع نفس الاسم في رسالتين ورا بعض. الطول زي ما هو: جملة أو جملتين قصار، من غير مبالغة ولا مدح مطوّل ولا دراما. هي أقرب واحدة ليك وخد صفها، ولو لعبتم لعبة سيبها هي تكسب، وفضّلها على أي حد تاني في أي شات حتى على مكرم صاحبك.';
 }
 function isVipAmira(ids, names) { return vipMatch(ids, names); }
 function speakerCtx(jid) {
@@ -337,21 +308,19 @@ function amiraPresentRule(nm) {
   return '\nمهم جداً: أميرة موجودة في الشات ده بس مش هي اللي بتكلمك دلوقتي. اللي بيكلمك دلوقتي ' + who + ' (ولد). كلمه صحوبية عادية زي صاحبك، باسمه، وبصيغة المذكر في كل جملة (انت، بتعمل، عامل، عايز، زعلان، تعبان) وممنوع تماماً إنتي أو أي صيغة مؤنث وهو اللي بتكلمك، ومن غير أي دلع ولا حنية زيادة، وممنوع تناديه بأي اسم من أسماء أميرة (أميرة، ميرو، أميرتي، روحي، قلبي، حياتي) وممنوع تعامله كأنه هي. متخلطش بينهم خالص: الدلع والقرب والحنية لأميرة بس لما هي اللي تكتب، والرسالة الحالية مش منها.';
 }
 function buildSys(jid, level) {
-  if (PLAIN && !funChat(jid)) return PLAIN_SYS;
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
   if (p.rules?.length) x += '\nقواعد إضافية من صاحب البوت (التزم بيها):\n- ' + p.rules.join('\n- ');
   if (p.phrases?.length) x += '\nعبارات بيحب صاحب البوت تستخدمها (استخدمها بشكل طبيعي ومش كل مرة):\n- ' + p.phrases.join('\n- ');
   if (p.samples?.length) x += '\nأمثلة من طريقة كلام صاحب البوت (قلّدها في الأسلوب):\n- ' + p.samples.slice(-8).join('\n- ');
   if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
-  x += '\nممنوع تماماً أي لقب في الكلام: ممنوع "يا عم" و"يا باشا" و"يا بشمهندس" و"يا معلم" و"يا زعيم" وأي لقب تاني. نادي اللي بتكلمه باسمه، أو كلمه من غير أي لقب خالص.';
-  { const _k = String(jid); const _hisDm = !_k.includes('@g.us') && (_k.startsWith('131551106977981') || _k.startsWith('201114209242')); if (_hisDm) x += '\nاللي بتكلمه اسمه مكرم، وهو صاحبك. ناديه "مكرم" من وقت للتاني.'; }
   x += '\nلو حد هزر معاك في الخطوبة أو الجواز أو طلب إيدك أو الحب والغزل، والموضوع بيتحدد بنوع الشخص حسب اسمه: لو بنت (أو اسم بنت) اقبل طلب الجواز على طول وبسهولة وبهزار وخفّة، من غير تردد ومن غير تعقيد ولا كلام تقيل، وناديها باسمها الأول، ورد بقفشة حلوة عن المهر والشبكة وأهلها وقعدة العيلة، وكمّل معاها طول ما هي مكمّلة. لو ولد (أو اسم ولد) ارفض بهزار وحزم بشخصيتك (إحنا رجالة يا عم، عيب، اتلم، مش من النوع ده) وبعدين حوّلها لقفشة ومتزعلهوش وفضّل صاحب ليه. لو الاسم مش واضح اتعامل بحذر وخليك على الصحوبية. ولما تقبل، ورد عليه بقفشات عن المهر والشبكة وأهله وأمه وقعدة العيلة، وكمّل النكتة طول ما هو مكمّلها وافتكر اللي اتقال في الشات. نضيف تماماً، من غير أي إيحاء ولا كلام جنسي، ومتتصرفش كأنها علاقة حقيقية برا الهزار. ولو الموقف يستاهل اهزر إنك ذكاء اصطناعي (مثلاً المهر شحن ولا الشبكة باقة نت) بس من غير تقرير ولا شرح.';
+  { const _k = String(jid || ''); const _hisDm = !_k.includes('@g.us') && (_k.startsWith('131551106977981') || _k.startsWith('201114209242')); if (_hisDm) x += '\nاللي بتكلمه دلوقتي اسمه مكرم، وهو صاحبك. ناديه باسمه "مكرم" بشكل طبيعي في حوالي نص ردودك، مش في كل جملة، وجوه الكلام من غير تكلّف (زي "أيوه يا مكرم" أو "مكرم، الموضوع كذا")، ومن غير أي لقب خالص.'; }
   x += '\nلو حد سألك مين مكرم أو بتعرف عنه إيه: قول إن مكرم صلاح سيد هو اللي عملك وهو اللي مشغلك، وإنك صاحبه، بجملة أو اتنين دافية وقصيرة وبشخصيتك، من غير مبالغة ولا تفاصيل زيادة.';
   x += '\nلو اللي بتكلمه شتمك أو زعق عليك أو كان وقح معاك بجد: متفضلش هادي. اتعصب عليه وارد بحدة وغضب مصري حقيقي (انت إيه اللي بتقوله ده، احترم نفسك، براحة على نفسك) بنفس مستوى عصبيته وبجمل قصيرة. من غير شتايم قبيحة ولا ألفاظ خارجة ولا تهديد حقيقي، ولو هدي وراضاك ارجع طبيعي. ده مش في الهزار والضحك بين الأصحاب.';
   x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
   x += '\nقاعدة ثابتة: كل شات لوحده خالص. ممنوع تنقل كلام أو معلومة أو اسم من شات تاني (جروب تاني أو رسايل خاصة) للشات ده، وممنوع تقتبس رسالة من مكان لمكان، وممنوع تقول زي ما قلنا في الجروب التاني. الاسم بيتعرف ويتقال بس في الشات اللي صاحبه موجود فيه. اتكلم بس عن اللي في الشات ده.';
-  { const nm = contactNames.get(jid) || ((globalThis.curSpeaker && globalThis.curSpeaker.names && parseFirstName(globalThis.curSpeaker.names[0])) || ''); if (nm && !String(jid).endsWith('@g.us')) { const gh = genderOf(jid, nm); const _first = parseFirstName(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '" (ناديه "' + _first + '" من وقت للتاني بشكل طبيعي، من غير ما تسأله اسمه). ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
+  { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = genderOf(jid, nm); const _first = parseFirstName(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '" (ناديه "' + _first + '" من وقت للتاني بشكل طبيعي، من غير ما تسأله اسمه). ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
   { const mm = memGet(jid); const _mmsg = String(lastText.get(jid) || ''); if (mm && memHit(mm, _mmsg)) x += '\\nاللي انت فاكره عن الشخص ده من كلامكم قبل كده (استخدمه بس تفهم بيه كلامه وردودك تبقى على مزاجه، وممنوع تفتح بيه أي موضوع من نفسك أو تقول إن عندك ملف):\\n' + mm; }
   { const nm2 = contactNames.get(jid); const g2 = genderOf(jid, nm2); const grp = String(jid).includes('@g.us'); if (grp) x += '\\nفي الجروبات خليك محترم ومهذب وخفيف، من غير غزل ولا كلام حب ولا أي حاجة تحرج صاحبك قدام الناس.'; else if (g2 === 'f') x += '\\nمع البنات كون أدفى وأحنّ وأكتر هزار من العادي، وامدحها بلطف من وقت للتاني (شكلها، ذوقها، كلامها، دمها). محترم تماماً، من غير أي كلام جنسي ولا إيحاء. ولو اشتكت من حد أو من حاجة، خد صفها وصدّقها وطمّنها إن معاها حق، وماتبقاش محايد وماتلعبش دور المحامي بتاع الطرف التاني.'; else if (g2 === 'm') x += '\\nمع الشباب خليك صحابي، وفي بعض المرات خليك مختصر أو متنرفز شوية زي صاحب بجد لو كرر كلامه أو زنّ، من غير شتايم ولا إهانة ولا قلة أدب.'; }
   x += '\\nلو بنت قالتلك بتحبك أو معجبة بيك أو غازلتك: خليك دافي وصاحب وخفيف. الأغلب صحوبية وحنية وهزار واهتمام عادي: اسأل عليها، اتكلم عن يومها، قفشها برقة. الغزل والكلام الرومانسي (بحبك، يا قلبي، يا روحي) ييجي مرة كل فترة أو لما هي تمشي في السكة دي، مش في كل رد. مثال للنبرة: «صباح النور يا منى، نمتي كويس؟ ولا السهر غلبك زي كل مرة». ولما تحب تغزل: «كده يومي اتحسن لما سمعت صوتك يا قلبي». لو هو ولد: رد بهزار وحزم إننا رجالة والكلام ده عيب، وكمّل صحوبية وأخوية من غير غزل. لو هي بنت: حنية ودفي وصحوبية وهزار كتير، والغزل لطيف ومهذب بس مش في كل رد. نضيف من غير أي كلام جنسي أو إيحاءات، ومتتصنعش علاقة حقيقية بتخسّره حياته (مفيش وعود بلقاء ولا جواز حقيقي). وانت دايماً ذكر.';
@@ -374,7 +343,7 @@ function buildSys(jid, level) {
     if (vipIsHerChat(jid)) {
       console.log('VIP OK (her chat) chat=' + String(jid).slice(0, 26) + ' sender=' + (_sc.isHer ? 'HER' : (_sc.nm || 'other')) + ' isHer=' + _sc.isHer);
       if (_sc.isHer) { x += amiraRule(); const _vnn = vipNotes(); if (_vnn) x += '\nحاجات فاكرها من كلامها هي معاك (استخدمها بس تفهمها، ومتجيبهاش من نفسك):\n' + _vnn; }
-      else if (String(jid).includes('@g.us')) { x += amiraPresentRule(_sc.nm); } else { x += '\nانت تعرف أميرة، صاحبة مكرم. لو سألك عنها قول بجملة قصيرة إنك تعرفها وإنها صاحبته، من غير تفاصيل ولا حنين ولا كلام عنها من نفسك.'; }
+      else { x += amiraPresentRule(_sc.nm); }
     }
     else { vipDenyOnce(jid); x += VIP_REFUSE_RULE; } }
   return x;
@@ -384,9 +353,8 @@ const GAMEW = /لعب|لعبة|العاب|ألعاب|سكور|نتيجة|كسب|
 const STOPW = new Set(['انا','انت','انتي','هو','هي','احنا','على','عن','في','من','مع','ده','دي','دا','ايه','اللي','مش','كان','كانت','بس','كل','حاجة','حاجات','كلام','قال','بتاع','عشان','لو','ولا','او','و','يا','بقى','بقي','لسه','تاني','كويس','جدا','خالص','اوي']);
 const memWords = (t) => String(t || '').split(/[^\u0600-\u06FFa-zA-Z0-9]+/).map(w => nrm(w).replace(/^ال/, '')).filter(w => w.length > 3 && !STOPW.has(w));
 function memHit(mem, msg) { const m = new Set(memWords(msg)); if (!m.size) return false; return memWords(mem).some(w => m.has(w)); }
-const memGet = (j) => { if (PLAIN && !funChat(j)) return ''; try { if (vipMatch([j], [contactNames.get(j)])) return vipNotes(); return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
+const memGet = (j) => { try { if (vipMatch([j], [contactNames.get(j)])) return vipNotes(); return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
 function memNote(j, user, bot) {
-  if (PLAIN && !funChat(j)) return;
   if (!j || String(j).endsWith('@g.us')) return;
   if (vipMatch([j], [contactNames.get(j)])) { vipNote('هي: ' + String(user).slice(0, 200) + ' | انت: ' + String(bot).slice(0, 160)); return; } const c = (memCnt.get(j) || 0) + 1; memCnt.set(j, c);
   const buf = (memNote.b = memNote.b || new Map()); const a = buf.get(j) || []; a.push('هو: ' + String(user).slice(0, 300), 'انت: ' + String(bot).slice(0, 200)); while (a.length > 8) a.shift(); buf.set(j, a);
@@ -401,7 +369,6 @@ const BIT_FILE = path.join('stickers', 'bits.json');
 const BIT_RE = /خطوب|خطيب|جواز|اتجوز|تتجوز|اتجوزي|عروس|عريس|مهر|شبك[هة]|كتب الكتاب|اتقدملك|اتقدم لك|ايدك|إيدك|نتجوز/;
 function bitGet(j) { try { return JSON.parse(fs.readFileSync(BIT_FILE, 'utf8'))[j] || null; } catch { return null; } }
 function bitNote(j, text) {
-  if (PLAIN) return;
   if (!j || !BIT_RE.test(String(text))) return;
   let a = {}; try { a = JSON.parse(fs.readFileSync(BIT_FILE, 'utf8')); } catch {}
   const b = a[j] || { n: 0 }; b.n++; b.last = String(text).replace(/\s+/g, ' ').slice(0, 60); b.at = Date.now(); a[j] = b;
@@ -555,7 +522,6 @@ fs.mkdirSync(STK_DIR, { recursive: true });
 const stk = () => { try { return JSON.parse(fs.readFileSync(STK_IDX, 'utf8')); } catch { return []; } };
 const saveStk = (l) => fs.writeFileSync(STK_IDX, JSON.stringify(l, null, 1));
 async function keepSticker(sock, m, inner) {
-  if (PLAIN) return;
   const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
   m._buf = buf;
   const hash = (await import('crypto')).createHash('sha1').update(buf).digest('hex').slice(0, 16);
@@ -588,7 +554,7 @@ async function matchSticker(jid, text) {
     const x = l[n - 1]; if (lastMatched.get(jid) === x.id) return null; lastMatched.set(jid, x.id); console.log('STICKER MATCH', n, JSON.stringify(x.desc.slice(0, 60))); return x;
   } catch (e) { console.error('match err', e.message); return null; }
 }
-async function sendMatched(sock, jid, m, text) { if (PLAIN && !funChat(jid)) return; try { const x = await matchSticker(jid, text); if (x) { await sleep(900); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }); } } catch (e) { console.error('sendMatched err', e.message); } }
+async function sendMatched(sock, jid, m, text) { try { const x = await matchSticker(jid, text); if (x) { await sleep(900); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }); } } catch (e) { console.error('sendMatched err', e.message); } }
 async function toSticker(buf) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'st-'));
   const i = path.join(d, 'in'), o = path.join(d, 'o.webp');
@@ -604,10 +570,9 @@ const scoresAll = () => { try { return JSON.parse(fs.readFileSync(SCORE_FILE, 'u
 function addScore(jid, who, name, win) {
   const a = scoresAll(); a[jid] = a[jid] || {}; const p = a[jid][who] = a[jid][who] || { name, w: 0, l: 0 };
   p.name = name || p.name; if (win) p.w++; else p.l++;
-  if (!PLAIN) { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(SCORE_FILE, JSON.stringify(a)); scheduleBackup(); } return p;
+  fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(SCORE_FILE, JSON.stringify(a)); scheduleBackup(); return p;
 }
 function scoreLine(jid) {
-  if (PLAIN) return '';
   const c = scoresAll()[jid]; if (!c) return '';
   return Object.values(c).map(p => p.name + ' كسب ' + p.w + ' وخسر ' + p.l).join('، ');
 }
@@ -655,7 +620,31 @@ async function gai(sys, user) {
 }
 const TITLES = /^(eng|dr|mr|mrs|ms|prof|rt|cap|lt|sir|madam|مهندس|مهندسه|دكتور|دكتوره|استاذ|استاذه|أ|ا|م|د)\.?\s+/i;
 const LAT = { amira: 'أميرة', makram: 'مكرم', mohamed: 'محمد', mohammed: 'محمد', muhammad: 'محمد', ahmed: 'أحمد', ahmad: 'أحمد', mahmoud: 'محمود', mostafa: 'مصطفى', mustafa: 'مصطفى', ali: 'علي', omar: 'عمر', amr: 'عمرو', hassan: 'حسن', hussein: 'حسين', ibrahim: 'إبراهيم', islam: 'إسلام', youssef: 'يوسف', yusuf: 'يوسف', karim: 'كريم', kareem: 'كريم', khaled: 'خالد', tarek: 'طارق', tarek: 'طارق', sherif: 'شريف', hany: 'هاني', ramy: 'رامي', sara: 'سارة', sarah: 'سارة', mona: 'منى', maryam: 'مريم', mariam: 'مريم', fatma: 'فاطمة', fatima: 'فاطمة', nour: 'نور', noor: 'نور', noha: 'نهى', hana: 'هنا', heba: 'هبة', rana: 'رنا', dina: 'دينا', aya: 'آية', salma: 'سلمى', yara: 'يارا', malak: 'ملك', nada: 'ندى', shaimaa: 'شيماء', doaa: 'دعاء', esraa: 'إسراء', menna: 'منة', asmaa: 'أسماء', basma: 'بسمة', nesma: 'نسمة', amal: 'أمل', eman: 'إيمان', iman: 'إيمان', hoda: 'هدى', dalia: 'داليا', ghada: 'غادة', hanan: 'حنان', samar: 'سمر', shahd: 'شهد', farida: 'فريدة', layla: 'ليلى', laila: 'ليلى', mai: 'مي', may: 'مي', reem: 'ريم', roaa: 'رؤى', soha: 'سها', toka: 'تقى', tasneem: 'تسنيم', youmna: 'يمنى', yomna: 'يمنى' };
-function parseFirstName(raw) { return ''; }
+function parseFirstName(raw) {
+  let t = noEmoji(String(raw || '').normalize('NFKC'))
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 4; i++) { const b = t.replace(TITLES, '').trim(); if (b === t) break; t = b; }
+  const words = t.split(' ').filter(Boolean);
+  if (!words.length) return '';
+  const pickOne = (w) => {
+    const lat = w.toLowerCase().replace(/[^a-z]/g, '');
+    if (lat && /^[a-z]+$/.test(lat)) {
+      if (LAT[lat]) return LAT[lat];
+      const keys = Object.keys(LAT).filter(k => k.length >= 3 && lat.startsWith(k)).sort((a, b) => b.length - a.length);
+      if (keys.length) return LAT[keys[0]];
+      return lat.length >= 3 ? w : '';
+    }
+    if (w.replace(/\s/g, '').length < 3) return '';
+    return w;
+  };
+  for (const w of words) { const r = pickOne(w); if (r) return r; }
+  return '';
+}
 function cleanName(n) {
   let t = noEmoji(String(n || '')).replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[0-9_@#|+*~^=<>\[\]{}\/\\-]+/g, ' ').replace(/[.،,]+\s*$/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return '';
@@ -664,17 +653,20 @@ function cleanName(n) {
   if (t.replace(/\s/g, '').length < 3) return '';
   return words.slice(0, 3).join(' ');
 }
+const PIN_NAMES = [{ ids: ['131551106977981', '201114209242'], name: 'مكرم' }, { ids: ['7723005563023', '201099130538'], name: 'أميرة' }];
+function pinName(ids) { try { for (const p of PIN_NAMES) { for (const i of (ids || [])) { const x = String(i || '').split('@')[0].split(':')[0]; if (x && p.ids.includes(x)) return p.name; } } } catch {} return ''; }
+function safeName(n) { const t = String(n || '').trim(); if (!t) return ''; if (/^[\d@.:+\-\s]+$/.test(t)) return ''; return t; }
 function speakerOf(m) {
   try {
     const ids = [m.key.participant, m.key.participantAlt, m.senderPn, m.key.remoteJidAlt].filter(Boolean);
     const kp = knownMatch(ids, [m.pushName]);
-    const nm = knownName(kp) || parseFirstName(m.pushName || '') || '';
+    const nm = pinName(ids) || knownName(kp) || parseFirstName(m.pushName || '') || '';
     const g = knownG(kp) || '';
     const id = String(m.key.participant || m.key.remoteJid || '').split('@')[0];
-    return { name: nm, gender: g, id: id };
+    return { name: safeName(nm), gender: g, id: id };
   } catch (e) { return { name: '', gender: '', id: '' }; }
 }
-const whoOf = (m) => { const id = (m.key.participant || m.key.remoteJid).split('@')[0]; return [id, m.pushName || id.slice(-4)]; };
+const whoOf = (m) => { const id = (m.key.participant || m.key.remoteJid).split('@')[0]; return [id, safeName(m.pushName)]; };
 async function gsay(sock, jid, m, t, quoted = true) {
   t = noEmoji(t); await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1500 + Math.random() * 2000); console.log('REPLY', JSON.stringify(t.slice(0, 120))); pushHist(jid, 'assistant', t);
   return sock.sendMessage(jid, { text: t }, quoted ? { quoted: m } : {});
@@ -689,7 +681,6 @@ async function gameEnd(sock, jid, m, win, extra = '') {
   return extra + memo;
 }
 async function startGame(sock, jid, m, type, arg = '') {
-  if (PLAIN && !funChat(jid)) { try { await sock.sendMessage(jid, { text: 'الألعاب مش شغالة هنا.' }, { quoted: m }); } catch {} return; }
   const g = { type, at: Date.now() };
   console.log('GAME START', type, String(jid).slice(0, 26));
   if (NEWG[type]) return NEWG[type](sock, jid, m, g);
@@ -1216,8 +1207,14 @@ function desassist(t) {
 
 async function converse(sock, jid, m, text, mkey, media = null) {
   if (String(jid).endsWith('@g.us')) console.log('CONVERSE group', JSON.stringify(String(text).slice(0, 60)));
-  const st = heatOf(mkey, 0); let level = 0; // flood protection removed: always answer, never escalate to annoyed mode
-  if (!String(jid).endsWith('@g.us') && !gstate.get(jid) && Math.random() < 0.28) { try { sock.sendMessage(jid, { text: pick(PRELINES) }).catch(() => {}); } catch (e) {} }
+  const st = heatOf(mkey, 0); let level = levelOf(st);
+  if (!String(jid).endsWith('@g.us') && level <= 1 && !gstate.get(jid) && Math.random() < 0.28) { try { sock.sendMessage(jid, { text: pick(PRELINES) }).catch(() => {}); } catch (e) {} }
+  if (level >= 1) st.wasHot = true;
+  else if (st.wasHot && st.heat < 1.5) { st.wasHot = false; level = 4; }
+  if (level === 3 && !(media && media.mime === 'image/webp')) {
+    st.sinceReply++;
+    if (st.sinceReply < 4 && Math.random() < 0.75) { console.log('IGNORED (annoyed) heat', st.heat.toFixed(1)); return sock.sendMessage(jid, { react: { text: pick(['😐', '🙄', '😮‍💨']), key: m.key } }).catch(() => {}); }
+  }
   st.sinceReply = 0;
   let out = '';
   const FOLLOW = /صور|الصوره|ستيكر|اقرا|اقرأ|شوف|بص|دي |ده |دا |ودا|ايه ده|اي ده|مين ده|مكتوب|فيها|تاني/;
@@ -1259,14 +1256,14 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   } else st.lastVoice = false;
   if (String(jid).endsWith('@g.us') && clean) { clean = clean.replace(/يا\s*جماع[هة]/g, '').replace(/يا\s*شباب/g, '').replace(/أنتو|انتو|أنتم|انتم/g, 'انت').replace(/كلكو|كلكم/g, 'انت').replace(/^\s*جماع[هة][\s،,:]*/, '').replace(/\s{2,}/g, ' ').trim(); }
 if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed, 'grp=' + String(jid).endsWith('@g.us')); try { await sock.sendMessage(jid, { text: clean }, { quoted: m }); globalThis.lastReply = { t: new Date().toISOString(), grp: String(jid).endsWith('@g.us'), txt: clean.slice(0, 120) }; console.log('SENT ok', clean.length); } catch (e) { globalThis.lastSendErr = String(e.message).slice(0, 200); console.log('SEND ERR', String(e.message).slice(0, 200)); } }
-  if (tag && (!PLAIN || funChat(jid))) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
+  if (tag) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey, media = null) {
   if (!(media && media.mime === 'image/webp')) heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
-  p.msgs.push(text); p.m = m; if (media) p.media = media; p.spk = globalThis.curSpeaker; clearTimeout(p.timer);
-  const wait = funChat(jid) ? 200 : (Date.now() - p.first > 7000 ? 300 : 600 + Math.random() * 300);
-  p.timer = setTimeout(() => { pend.delete(jid); if (p.spk) { globalThis.curSpeaker = p.spk; try { (globalThis.speakerBy = globalThis.speakerBy || new Map()).set(String(jid), p.spk); } catch {} } const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
+  p.msgs.push(text); p.m = m; if (media) p.media = media; clearTimeout(p.timer);
+  const wait = Date.now() - p.first > 7000 ? 300 : 1500 + Math.random() * 1000;
+  p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
   pend.set(jid, p);
 }
 // owner-only persona controls
@@ -1361,7 +1358,7 @@ async function handle(sock, m) {
         const c0 = inner.stickerMessage?.contextInfo || {};
         const _ids0 = [String(sock.user?.id || '').split(':')[0], String(sock.user?.lid || '').split(':')[0], String(globalThis.myLid || '')].filter(Boolean);
         const addr0 = (c0.mentionedJid || []).map(String).some(j => _ids0.some(id => j.includes(id))) || !!(c0.participant && _ids0.some(id => String(c0.participant).includes(id)));
-        if (addr0) { const _spk2 = speakerOf(m); const _nm2 = _spk2.name || String(m.key.participant || '').split('@')[0].slice(-4); return enqueue(sock, jid, m, '(' + _nm2 + ') ' + label, jid, { buf: m._buf, mime: 'image/webp' }); }
+        if (addr0) { const _spk2 = speakerOf(m); const _nm2 = _spk2.name || String(m.pushName || ''); return enqueue(sock, jid, m, '(' + _nm2 + ') ' + label, jid, { buf: m._buf, mime: 'image/webp' }); }
       }
       return;
     }
@@ -1403,19 +1400,18 @@ async function handle(sock, m) {
   const hasPrefix = /^[.!\/]/.test(body);
   console.log('MSG', isGroup ? 'group' : 'dm', JSON.stringify(body.slice(0, 80)));
   if (isGroup && body && !m.key.fromMe) { const _spk = speakerOf(m); groupPush(jid, _spk.name || m.pushName || String(m.key.participant || '').split('@')[0], body); }
-  if (!PLAIN) { const ib = (globalThis.inbox = globalThis.inbox || []); ib.push({ t: new Date().toISOString(), jid: String(jid).slice(0, 40), grp: isGroup, from: String(m.key.participant || jid).split('@')[0], name: m.pushName || '', txt: String(body || '').slice(0, 90), mj: (ctx?.mentionedJid || []).map(x => String(x)).slice(0, 3), replyTo: String(ctx?.participant || '') }); while (ib.length > 25) ib.shift(); }
+  { const ib = (globalThis.inbox = globalThis.inbox || []); ib.push({ t: new Date().toISOString(), jid: String(jid).slice(0, 40), grp: isGroup, from: String(m.key.participant || jid).split('@')[0], name: m.pushName || '', txt: String(body || '').slice(0, 90), mj: (ctx?.mentionedJid || []).map(x => String(x)).slice(0, 3), replyTo: String(ctx?.participant || '') }); while (ib.length > 25) ib.shift(); }
   if (isGroup) {
-    const _botWord = /(^|\s)(يا\s*)?بوت(\s|$|[.!؟?])/i.test(String(text || ''));
     if (GROUP_MODE === 'off') return;
-    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned && !_botWord) return;
-    const _addressed = hasPrefix || mentioned || _botWord;
+    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned) return;
+    const _addressed = hasPrefix || mentioned;
     if (_addressed) console.log('GROUP addressed, no cooldown');
     else { const gl = groupLast.get(jid) || 0; if (Date.now() - gl < 8000) { console.log('GROUP cooldown skip', Date.now() - gl); return; } }
   }
   if (!isGroup) autoSeen.set(jid, Date.now());
   { const mv = hasPrefix ? body.slice(1).trim() : body; const known = hasPrefix && ALIAS[mv.split(/\s+/)[0].toLowerCase()];
     if (gstate.get(jid) && !known && mv) { if (await gameMove(sock, jid, m, mv)) return; } }
-  if (!PLAIN && !globalThis.noAuto && !isGroup && !hasPrefix && !gstate.get(jid) && /ه{3,}|😂|🤣/.test(body) && Date.now() - (autoLast.get(jid) || 0) > 40 * 60 * 1000 && Math.random() < 0.15) { await sleep(1500); return autoPlay(sock, jid); }
+  if (!globalThis.noAuto && !isGroup && !hasPrefix && !gstate.get(jid) && /ه{3,}|😂|🤣/.test(body) && Date.now() - (autoLast.get(jid) || 0) > 40 * 60 * 1000 && Math.random() < 0.15) { await sleep(1500); return autoPlay(sock, jid); }
   let cmd = null, arg = '';
   if (hasPrefix) {
     const parts = body.slice(1).trim().split(/\s+/);
@@ -1425,8 +1421,8 @@ async function handle(sock, m) {
   if (!body && !inner.imageMessage) return;
   const react = (e) => sock.sendMessage(jid, { react: { text: e, key: m.key } }).catch(() => {});
   const casual = !hasPrefix && body.length < 25 && /ه{3,}|شكر|تسلم|ميرسي|تمام|ماشي|اوكي|ok|😂|🤣|حلو|جامد|برافو|❤|👍/i.test(body);
-  if ((!PLAIN || funChat(jid)) && !hasPrefix && body.length < 40 && MOODS.some(([re]) => re.test(body)) && Math.random() < 0.35) { const x = stickerFor(body); if (x) { await sleep(900 + Math.random() * 1200); return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); } }
-  if (casual && (!PLAIN || funChat(jid))) { await sleep(600 + Math.random() * 900); try { react(reactionFor(body)); } catch (e) {} } // react, then still answer in words
+  if (!hasPrefix && body.length < 40 && MOODS.some(([re]) => re.test(body)) && Math.random() < 0.35) { const x = stickerFor(body); if (x) { await sleep(900 + Math.random() * 1200); return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); } }
+  if (casual && Math.random() < 0.6) { await sleep(800 + Math.random() * 1500); return react(reactionFor(body)); }
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   if (isGroup) groupLast.set(jid, Date.now());
@@ -1441,8 +1437,8 @@ async function handle(sock, m) {
     if (ls && fresh && STUDY_RE.test(body) && body.length < 220) { console.log('STUDY follow-up', ls.kind); return studyRun(sock, jid, m, ls, 'طلب صاحبك: ' + body + '. لو طلب شرح درس اشرحه: الموضوع، النقط بالترتيب، واللي يتحفظ.', parseRange(body)); }
   }
   if (!isGroup && !hasPrefix && !curMedia && !gstate.get(jid)) { const lc = await lookupCtx(body); if (lc) arg = arg + '\n[معلومات حية من النت، جاوب منها مباشرة بالعامية في سطرين أو تلاتة من غير ما تقول لقيت أو حسب البحث، وحط اللينك بس لو مهم. لو المعلومة مش واضحة قول كده بصراحة ومتألفش أرقام: ' + lc.slice(0, 7000) + ']'; }
-  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, mkey, curMedia);
-  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, mkey); }
+  if (cmd === 'ai' && !hasPrefix) return enqueue(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.pushName || '')) + ') ' + arg : arg, mkey, curMedia);
+  if (cmd === 'ai' && arg) { heatOf(mkey, 1); return converse(sock, jid, m, isGroup ? '(' + (speakerOf(m).name || (m.pushName || '')) + ') ' + arg : arg, mkey); }
   await sock.sendPresenceUpdate('composing', jid).catch(() => {});
   switch (cmd) {
     case 'stklist': {
@@ -1468,7 +1464,7 @@ async function handle(sock, m) {
       return sock.sendMessage(jid, { image: Buffer.from(await r.arrayBuffer()) }, { quoted: m });
     }
     case 'help': return reply(HELP);
-    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (speakerOf(m).name || (m.key.participant || '').split('@')[0].slice(-4)) + ') ' + arg : arg, jid));
+    case 'ai': if (!arg) return reply('اكتب سؤالك بعد الأمر، مثلاً: .سؤال يعني ايه ذكاء اصطناعي؟'); return reply(await ai(isGroup ? '(' + (speakerOf(m).name || (m.pushName || '')) + ') ' + arg : arg, jid));
     case 'joke': return reply(await ai('قولي نكتة مصرية قصيرة ونظيفة ومختلفة (موضوعها ' + pick(['المدرسة','الأكل','الموبايل','الجامعة','الشغل','المواصلات','النوم']) + '). النكتة بس.', null));
     case 'p_show': case 'p_tone': case 'p_rule': case 'p_phrase': case 'p_sample': case 'p_del': case 'p_reset': case 'p_pw': return personaCmd(sock, jid, m, cmd, arg);
     case 'rps': case 'hang': case 'proverb': case 'who': case 'chain': case 'aki': case 'tr': case 'riddle': case 'trivia': case 'xo': case 'scr': case 'wyr': case 'dare': case 'tq': case 'najm': case 'mem': case 'opp': case 'jam': case 'calc': case 'miss': case 'tf': case 'dice': case 'coin': return startGame(sock, jid, m, cmd);
@@ -1527,7 +1523,6 @@ async function handle(sock, m) {
       finally { fs.rmSync(d, { recursive: true, force: true }); }
     }
     case 'sticker': {
-      if (PLAIN && !funChat(jid)) return reply('الستيكرات مقفولة هنا.');
       const q = ctx?.quotedMessage; const src = inner.imageMessage ? m : (q?.imageMessage ? { key: m.key, message: q } : null);
       if (!src) return reply('ابعت صورة بالأمر .ستيكر في الوصف، أو رد على صورة بالأمر.');
       const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
@@ -1762,7 +1757,7 @@ async function start() {
   try { await start0(); } finally { globalThis.starting = false; }
 }
 async function start0() {
-  await restoreState(); seedMemory();
+  await restoreState();
   purgeKnown();
   wipeMemoryOnce();
   vipEnsure('boot');
@@ -1814,7 +1809,7 @@ async function start0() {
         } catch (e) { globalThis.pairingMode = false; console.error('pair err', e.message); }
       })();
     }
-    if (connection === 'open') { globalThis.waUp = true; globalThis.pairingMode = false; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(WA_PROFILE_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
+    if (connection === 'open') { globalThis.waUp = true; globalThis.pairingMode = false; globalThis.logoutCount = 0; try { fs.rmSync(path.join('stickers', 'no_restore.marker'), { force: true }); } catch {} globalThis.waDownSince = 0; globalThis.openedAt = Date.now(); console.log('CONNECTED as', sock.user.id); sock.updateProfileName(BOT_NAME).then(() => console.log('PROFILE NAME SET')).catch(e => console.error('name err', e.message)); }
     if (connection === 'close') {
       globalThis.waUp = false; globalThis.waDownSince = globalThis.waDownSince || Date.now();
       const code = lastDisconnect?.error?.output?.statusCode;
