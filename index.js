@@ -50,7 +50,7 @@ async function restoreState() {
   } catch (e) { console.error('restore failed', e.message); }
 }
 let backupTimer = null;
-function tarAllow() { const list = ['auth']; try { for (const f of fs.readdirSync('stickers')) { if (f === 'index.json' || f === 'botlid.txt' || f === 'memory.json' || /\.webp$/.test(f)) list.push('stickers/' + f); } } catch {} return list; }
+function tarAllow() { const list = ['auth']; try { for (const f of fs.readdirSync('stickers')) { if (f === 'index.json' || f === 'botlid.txt' || f === 'memory.json' || f === 'reset_v3.marker' || /\.webp$/.test(f)) list.push('stickers/' + f); } } catch {} return list; }
 function scheduleBackup() {
   if (!HF_TOKEN || !HF_DATASET) return;
   clearTimeout(backupTimer);
@@ -243,7 +243,7 @@ function wipeMemoryOnce() {
   vipEnsure('before memory wipe');
   const marker = path.join('stickers', 'reset_v3.marker');
   try { if (fs.existsSync(marker)) { console.log('MEMORY WIPE already done'); return; } } catch {}
-  const targets = ['stickers/memory.json', 'stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json', 'stickers/vip.json', 'stickers/img', 'stickers/persona.json'];
+  const targets = ['stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json', 'stickers/img', 'stickers/persona.json'];
   let n = 0;
   for (const f of targets) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch (e) { console.error('wipe err', f, e.message); } }
   try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(marker, new Date().toISOString()); } catch {}
