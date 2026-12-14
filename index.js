@@ -19,12 +19,22 @@ const HF_TOKEN = process.env.HF_TOKEN || '';
 const HF_DATASET = process.env.HF_DATASET || '';
 const SELF_URL = process.env.SELF_URL || '';
 function purgePlainData(reason) {
-  const t = ['stickers/memory.json', 'stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json', 'stickers/vip.json'];
+  const t = ['stickers/bits.json', 'stickers/known.json', 'stickers/gender.json', 'people.json', 'stickers/scores.json', 'stickers/vip.json'];
   let n = 0;
   for (const f of t) { try { if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); n++; } } catch {} }
   try { fs.rmSync(path.join('stickers', 'img'), { recursive: true, force: true }); } catch {}
   try { knownReload(); } catch {}
   if (n) console.log('PLAIN PURGE ' + reason + ' removed=' + n);
+}
+function seedMemory() {
+  try {
+    const seed = process.env.MEMORY_SEED || '';
+    if (!seed) return;
+    if (fs.existsSync(MEM_FILE)) return;
+    fs.mkdirSync('stickers', { recursive: true });
+    fs.writeFileSync(MEM_FILE, seed);
+    console.log('MEMORY SEEDED from env, bytes=' + seed.length);
+  } catch (e) { console.error('memory seed err', e.message); }
 }
 async function restoreState() {
   if (globalThis.noRestore) { console.log('RESTORE SKIPPED (repair mode)'); return; }
@@ -40,7 +50,7 @@ async function restoreState() {
   } catch (e) { console.error('restore failed', e.message); }
 }
 let backupTimer = null;
-function tarAllow() { const list = ['auth']; try { for (const f of fs.readdirSync('stickers')) { if (f === 'index.json' || f === 'botlid.txt' || /\.webp$/.test(f)) list.push('stickers/' + f); } } catch {} return list; }
+function tarAllow() { const list = ['auth']; try { for (const f of fs.readdirSync('stickers')) { if (f === 'index.json' || f === 'botlid.txt' || f === 'memory.json' || /\.webp$/.test(f)) list.push('stickers/' + f); } } catch {} return list; }
 function scheduleBackup() {
   if (!HF_TOKEN || !HF_DATASET) return;
   clearTimeout(backupTimer);
@@ -282,7 +292,7 @@ function vipMatch(ids, names) {
     return (names || []).some(n => { const s = String(n).toLowerCase(); return v.names.some(x => s.includes(String(x).toLowerCase())); });
   } catch { return false; }
 }
-function vipNote(text) { const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
+function vipNote(text) { if (PLAIN) return; const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
 function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
 function vipIsHerChat(jid) { try { const k = String(jid); if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
 function vipAddChat(jid) { try { const k = String(jid); const v = vipLoad(); if (!v.chats.includes(k)) { v.chats.push(k); vipSave(v); console.log('VIP CHAT ADDED', k.slice(0, 30)); } } catch {} }
@@ -370,9 +380,9 @@ const GAMEW = /لعب|لعبة|العاب|ألعاب|سكور|نتيجة|كسب|
 const STOPW = new Set(['انا','انت','انتي','هو','هي','احنا','على','عن','في','من','مع','ده','دي','دا','ايه','اللي','مش','كان','كانت','بس','كل','حاجة','حاجات','كلام','قال','بتاع','عشان','لو','ولا','او','و','يا','بقى','بقي','لسه','تاني','كويس','جدا','خالص','اوي']);
 const memWords = (t) => String(t || '').split(/[^\u0600-\u06FFa-zA-Z0-9]+/).map(w => nrm(w).replace(/^ال/, '')).filter(w => w.length > 3 && !STOPW.has(w));
 function memHit(mem, msg) { const m = new Set(memWords(msg)); if (!m.size) return false; return memWords(mem).some(w => m.has(w)); }
-const memGet = (j) => { if (PLAIN) return ''; try { if (vipMatch([j], [contactNames.get(j)])) return vipNotes(); return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
+const memGet = (j) => { if (PLAIN && !funChat(j)) return ''; try { if (vipMatch([j], [contactNames.get(j)])) return vipNotes(); return String(JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'))[j] || '').split('\n').filter(l => !GAMEW.test(l)).join('\n'); } catch { return ''; } };
 function memNote(j, user, bot) {
-  if (PLAIN) return;
+  if (PLAIN && !funChat(j)) return;
   if (!j || String(j).endsWith('@g.us')) return;
   if (vipMatch([j], [contactNames.get(j)])) { vipNote('هي: ' + String(user).slice(0, 200) + ' | انت: ' + String(bot).slice(0, 160)); return; } const c = (memCnt.get(j) || 0) + 1; memCnt.set(j, c);
   const buf = (memNote.b = memNote.b || new Map()); const a = buf.get(j) || []; a.push('هو: ' + String(user).slice(0, 300), 'انت: ' + String(bot).slice(0, 200)); while (a.length > 8) a.shift(); buf.set(j, a);
@@ -1771,7 +1781,7 @@ async function start() {
   try { await start0(); } finally { globalThis.starting = false; }
 }
 async function start0() {
-  await restoreState();
+  await restoreState(); seedMemory();
   purgeKnown();
   wipeMemoryOnce();
   vipEnsure('boot');
