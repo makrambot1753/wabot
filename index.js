@@ -89,7 +89,7 @@ const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
 const WA_PROFILE_NAME = process.env.WA_PROFILE_NAME || 'Makram_dev';
 const PLAIN = process.env.PLAIN_MODE !== '0';
-const FUN_CHATS = new Set(['131551106977981@lid', '131551106977981', '201114209242@s.whatsapp.net', '201114209242', '120363416435528081@g.us', '7723005563023@lid', '7723005563023']);
+const FUN_CHATS = new Set(['131551106977981@lid', '131551106977981', '201114209242@s.whatsapp.net', '201114209242', '120363416435528081@g.us', '7723005563023@lid', '7723005563023', '201099130538@s.whatsapp.net', '201099130538']);
 const funChat = (jid) => { const k = String(jid || ''); return FUN_CHATS.has(k) || FUN_CHATS.has(k.split('@')[0]); };
 const PLAIN_SYS = `انت مساعد ذكاء اصطناعي بترد على واتساب. ردودك قصيرة ومباشرة، جملة أو اتنين بالعامية المصرية، وعلى قد السؤال.
 قواعد ثابتة: متستخدمش أسماء دلع ولا كلام حنين ولا غزل ولا مجاملات زايدة. متناديش حد باسمه ومتفتكرش أسماء ولا معلومات عن أي حد. مفيش شخصية ولا مزاج ولا هزار عن الخطوبة أو الجواز. متبعتش ستيكرات خالص ولا تبدأ ألعاب في الرد العادي؛ لو حد طلب لعبة صريح اعمله. متقولش إنك بوت ولا تشرح قدراتك ولا حدودك. متخترعش معلومات، ولو مش عارف قول مش عارف.`;
@@ -161,26 +161,48 @@ const M_NAMES = /^(محمد|احمد|أحمد|محمود|مصطفى|مصطفي|�
 const GEN_FILE = path.join('stickers', 'gender.json');
 const genAll = () => { try { return JSON.parse(fs.readFileSync(GEN_FILE, 'utf8')); } catch { return {}; } };
 const genGet = (k) => { try { return genAll()[k] || ''; } catch { return ''; } };
-function genSet(k, v) { return; }
-function guessGender(full) { return ''; }
+function genSet(k, v) { if (PLAIN) return; try { const a = genAll(); a[k] = v; fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(GEN_FILE, JSON.stringify(a)); scheduleBackup(); console.log('GENDER set', String(k).slice(-8), v); } catch (e) { console.error('gen err', e.message); } }
+function guessGender(full) {
+  const parts = String(full).replace(/[^\u0600-\u06FFa-zA-Z ]/g, ' ').trim().split(/\s+/).filter(Boolean); if (!parts.length) return '';
+  const f = parts[0].replace(/[\u064B-\u0652]/g, '');
+  if (F_NAMES.test(f)) return 'f'; if (M_NAMES.test(f)) return 'm'; return '';
+}
 
 // ===== known people: editable list (name/num -> display name, gender, tone) =====
 const KNOWN_SEED = [];
 const KNOWN_FILE = path.join('stickers', 'known.json');
 let _knownAt = 0, _knownCache = null;
-function knownRaw(f) { return []; }
-function knownAll() { return []; }
-function knownReload() { return []; }
+function knownRaw(f) { try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return Array.isArray(j) ? j : (Array.isArray(j.people) ? j.people : []); } catch { return []; } }
+function knownAll() {
+  if (_knownCache && Date.now() - _knownAt < 4000) return _knownCache;
+  const out = [...KNOWN_SEED];
+  for (const src of [knownRaw('people.json'), knownRaw(KNOWN_FILE)]) out.push(...src);
+  try { const e = process.env.KNOWN_PEOPLE; if (e) { const j = JSON.parse(e); if (Array.isArray(j)) out.push(...j); else if (j && Array.isArray(j.people)) out.push(...j.people); } } catch {}
+  _knownCache = out.filter(Boolean); _knownAt = Date.now(); return _knownCache;
+}
+function knownReload() { _knownAt = 0; _knownCache = null; return knownAll(); }
 function nrmName(s) { return noEmoji(String(s || '').normalize('NFKC')).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0629/g, '\u0647').replace(/\u0649/g, '\u064A').replace(/[^\u0600-\u06FFa-zA-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
-function knownMatch(ids, names) { return null; }
-function knownG(p) { return ''; }
-function knownName(p) { return ''; }
+function knownMatch(ids, names) {
+  const L = knownAll(); if (!L.length) return null;
+  const idl = (ids || []).map(x => String(x || '').split('@')[0].replace(/\D/g, '')).filter(s => s.length >= 6);
+  const nl = (names || []).map(nrmName).filter(Boolean);
+  for (const p of L) {
+    if (!p) continue;
+    const pn = [p.num, p.phone, p.lid, ...(p.ids || [])].filter(Boolean).map(x => String(x).replace(/\D/g, '')).filter(s => s.length >= 6);
+    if (pn.length && idl.some(i => pn.some(x => x === i || x.endsWith(i) || i.endsWith(x)))) return p;
+    const pnames = [p.name, p.first, ...(p.names || [])].map(nrmName).filter(Boolean);
+    if (pnames.length && nl.some(n => pnames.some(x => n === x || (x.length >= 4 && (n.includes(x) || x.includes(n)))))) return p;
+  }
+  return null;
+}
+function knownG(p) { return p ? String(p.g || p.gender || '').toLowerCase().charAt(0) : ''; }
+function knownName(p) { if (!p) return ''; const nm = p.first || p.name || (p.names || [])[0] || ''; return parseFirstName(nm) || String(nm).trim(); }
 function purgeKnown() {
   console.log('KNOWN PURGE skipped (names allowed)');
   if (true) { knownReload(); vipEnsure('skipped by purge'); return; }
   const bad = (p) => { if (!p) return false; try {
     const ids = [p.num, p.phone, p.lid, ...(p.ids || [])].filter(Boolean).map(x => String(x).replace(/\D/g, ''));
-    if (false) return true;
+    if (ids.some(i => i.includes('7723005563023'))) return true;
     const nms = [p.name, p.first, ...(p.names || [])].map(nrmName).filter(Boolean);
     return nms.some(n => n === 'اميره' || n.startsWith('اميره ') || n.includes('amira'));
   } catch { return false; } };
@@ -219,22 +241,72 @@ function wipeMemoryOnce() {
   console.log('MEMORY WIPED files=' + n + ' (plain mode: memory, bits, known, gender, people, scores, vip, img, persona)');
   try { forceCleanBackup(); } catch (e) { console.error('clean backup err', e.message); }
 }
-function knownSave(list) { return false; }
-function genderOf(jid, name, ids) { return ''; }
-// identity registry removed: plain mode knows nobody
-function vipMatch() { return null; }
-function vipEnsure() { return {}; }
-function vipLoad() { return {}; }
-function vipSave() {}
-function vipNote() {}
-function vipNotes() { return ''; }
-function vipIsHerChat() { return false; }
-function vipAddChat() {}
-async function vipLearnChat() {}
-function vipMentioned() { return false; }
-function vipDenyOnce() {}
-function amiraRule() { return ''; }
-function isVipAmira() { return false; }
+function knownSave(list) { if (PLAIN) return false; try { fs.mkdirSync('stickers', { recursive: true }); fs.writeFileSync(KNOWN_FILE, JSON.stringify(list, null, 1)); knownReload(); scheduleBackup(); return true; } catch (e) { console.error('known save err', e.message); return false; } }
+function genderOf(jid, name, ids) { const kg = knownG(knownMatch([...(ids || []), jid], [name])); if (kg === 'f' || kg === 'm') return kg; return genGet(jid) || (name ? guessGender(name) : ''); }
+const VIP_REFUSE_RULE = '\nقاعدة ثابتة في الشات ده: انت مش تعرف أي حد اسمه أميرة ولا أي حد بالوصف ده. لو أي حد سألك عنها أو عن أي حد يشبه الوصف، أو سألك لو تعرفها، قول ببساطة إنك مش تعرف حد بالاسم ده وخلاص، ومتكملش الموضوع. ممنوع تذكر اسمها أو أي تفصيلة عنها أو تقول "أعرف حد زي كده" أو أي تلميح. الكلام ده في الشات ده بس ومش شاتها.';
+const VIP_FILE = path.join('stickers', 'vip.json');
+const VIP_DEFAULT = {
+  id: 'amira',
+  name: 'أميرة',
+  petNames: ['ميرو', 'أميرتي'],
+  ids: ['7723005563023'],
+  names: ['أميرة', 'اميرة', 'amira', 'ميرو', 'miro'],
+  treatment: 'حنين جداً ودافي معاها، وخد صفها دايماً، وهزارك معاها أكتر من أي حد، ولو لعبتم لعبة سيبها هي اللي تكسب. هي أحب واحدة ليك وأقرب حد، وفضّلها على أي حد تاني في أي شات، حتى على مكرم صاحبك.',
+  notes: [],
+  chats: [],
+  createdAt: null,
+  updatedAt: null
+};
+function vipLoad() {
+  try {
+    const v = JSON.parse(fs.readFileSync(VIP_FILE, 'utf8'));
+    return { ...VIP_DEFAULT, ...v,
+      petNames: (v.petNames && v.petNames.length) ? v.petNames : VIP_DEFAULT.petNames,
+      ids: [...new Set([...VIP_DEFAULT.ids, ...((v.ids) || [])])],
+      names: [...new Set([...VIP_DEFAULT.names, ...((v.names) || [])])],
+      notes: Array.isArray(v.notes) ? v.notes : [],
+      chats: Array.isArray(v.chats) ? v.chats : [] };
+  } catch { return { ...VIP_DEFAULT, notes: [], chats: [] }; }
+}
+function vipSave(v) {
+  if (PLAIN) return;
+  try { fs.mkdirSync('stickers', { recursive: true }); v.updatedAt = new Date().toISOString(); v.createdAt = v.createdAt || v.updatedAt; fs.writeFileSync(VIP_FILE, JSON.stringify(v, null, 1)); scheduleBackup(); }
+  catch (e) { console.error('vip save err', e.message); }
+}
+function vipEnsure(reason) { if (PLAIN) return { ...VIP_DEFAULT }; const v = vipLoad(); vipSave(v); console.log('VIP LOADED', v.id, v.name, 'ids=' + v.ids.join(','), 'notes=' + v.notes.length, reason ? '(' + reason + ')' : ''); return v; }
+function vipMatch(ids, names) {
+  if (PLAIN && !(ids || []).some(i => funChat(i))) return null;
+  const v = vipLoad();
+  try {
+    if ((ids || []).some(i => { const d = String(i).replace(/\D/g, ''); return d && v.ids.some(x => d.includes(String(x))); })) return true;
+    return (names || []).some(n => { const s = String(n).toLowerCase(); return v.names.some(x => s.includes(String(x).toLowerCase())); });
+  } catch { return false; }
+}
+function vipNote(text) { const v = vipLoad(); v.notes.push(String(text).replace(/\s+/g, ' ').slice(0, 300)); while (v.notes.length > 40) v.notes.shift(); vipSave(v); console.log('VIP MEM NOTE', v.notes.length); }
+function vipNotes() { return vipLoad().notes.slice(-20).join('\n'); }
+function vipIsHerChat(jid) { try { const k = String(jid); if (vipMatch([k], [contactNames.get(k)])) return true; return vipLoad().chats.includes(k); } catch { return false; } }
+function vipAddChat(jid) { try { const k = String(jid); const v = vipLoad(); if (!v.chats.includes(k)) { v.chats.push(k); vipSave(v); console.log('VIP CHAT ADDED', k.slice(0, 30)); } } catch {} }
+async function vipLearnChat(sock, jid) {
+  try {
+    const k = String(jid);
+    if (!k.includes('@g.us')) return;
+    if (vipLoad().chats.includes(k)) return;
+    const md = await sock.groupMetadata(k).catch(() => null);
+    const ps = (md && md.participants) || [];
+    const ids = ps.flatMap(p => [p.id, p.lid, p.phoneNumber]).filter(Boolean);
+    if (vipMatch(ids, ps.map(p => p.name || p.notify || ''))) { vipAddChat(k); console.log('VIP PRESENT IN GROUP', k.slice(0, 30)); }
+  } catch (e) { }
+}
+function vipMentioned(text) { const t = String(text || '').toLowerCase(); return /أميرة|اميرة|amira|ميرو|اميرتي|أميرتي/.test(t); }
+function vipDenyOnce(jid) {
+  try { globalThis.vipDenied = globalThis.vipDenied || new Set(); const k = String(jid).slice(0, 30); if (globalThis.vipDenied.has(k)) return; globalThis.vipDenied.add(k); console.log('VIP DENIED (not her chat) chat=' + k); } catch {}
+}
+function amiraRule() {
+  const v = vipLoad();
+  const names = [...new Set([v.name, ...v.petNames, 'روحي', 'قلبي', 'حياتي'])].join('، ');
+  return '\nمهم جداً: اللي بتكلمه دلوقتي هي ' + v.name + '. الحنية معاها في صياغة الكلام نفسه في كل رد. الاسم ييجي بس لما الموقف يستدعيه: لو هي زعلانة، أو تعبانة، أو بتهزر، أو مبسوطة، أو كسبت حاجة، أو الكلام نفسه بيستاهل نداء. مش في كل رد. ولما تناديها باسم، بدّل بين: ' + names + '، وممنوع نفس الاسم في رسالتين ورا بعض. الطول زي ما هو: جملة أو جملتين قصار، من غير مبالغة ولا مدح مطوّل ولا دراما. هي أقرب واحدة ليك وخد صفها، ولو لعبتم لعبة سيبها هي تكسب، وفضّلها على أي حد تاني في أي شات حتى على مكرم صاحبك.';
+}
+function isVipAmira(ids, names) { return vipMatch(ids, names); }
 function speakerCtx(jid) {
   try {
     const isGrp = String(jid).includes('@g.us');
@@ -250,10 +322,10 @@ function speakerCtx(jid) {
 }
 function amiraPresentRule(nm) {
   const who = nm ? '"' + nm + '"' : 'شخص تاني';
-  return '';
+  return '\nمهم جداً: أميرة موجودة في الشات ده بس مش هي اللي بتكلمك دلوقتي. اللي بيكلمك دلوقتي ' + who + ' (ولد). كلمه صحوبية عادية زي صاحبك، باسمه، وبصيغة المذكر في كل جملة (انت، بتعمل، عامل، عايز، زعلان، تعبان) وممنوع تماماً إنتي أو أي صيغة مؤنث وهو اللي بتكلمك، ومن غير أي دلع ولا حنية زيادة، وممنوع تناديه بأي اسم من أسماء أميرة (أميرة، ميرو، أميرتي، روحي، قلبي، حياتي) وممنوع تعامله كأنه هي. متخلطش بينهم خالص: الدلع والقرب والحنية لأميرة بس لما هي اللي تكتب، والرسالة الحالية مش منها.';
 }
 function buildSys(jid, level) {
-  if (PLAIN) return PLAIN_SYS;
+  if (PLAIN && !funChat(jid)) return PLAIN_SYS;
   const p = personaLoad(); let x = BASE_SYS;
   if (p.tone) x += '\nنبرة مطلوبة من صاحب البوت: ' + p.tone;
   if (p.rules?.length) x += '\nقواعد إضافية من صاحب البوت (التزم بيها):\n- ' + p.rules.join('\n- ');
@@ -569,7 +641,31 @@ async function gai(sys, user) {
 }
 const TITLES = /^(eng|dr|mr|mrs|ms|prof|rt|cap|lt|sir|madam|مهندس|مهندسه|دكتور|دكتوره|استاذ|استاذه|أ|ا|م|د)\.?\s+/i;
 const LAT = { amira: 'أميرة', makram: 'مكرم', mohamed: 'محمد', mohammed: 'محمد', muhammad: 'محمد', ahmed: 'أحمد', ahmad: 'أحمد', mahmoud: 'محمود', mostafa: 'مصطفى', mustafa: 'مصطفى', ali: 'علي', omar: 'عمر', amr: 'عمرو', hassan: 'حسن', hussein: 'حسين', ibrahim: 'إبراهيم', islam: 'إسلام', youssef: 'يوسف', yusuf: 'يوسف', karim: 'كريم', kareem: 'كريم', khaled: 'خالد', tarek: 'طارق', tarek: 'طارق', sherif: 'شريف', hany: 'هاني', ramy: 'رامي', sara: 'سارة', sarah: 'سارة', mona: 'منى', maryam: 'مريم', mariam: 'مريم', fatma: 'فاطمة', fatima: 'فاطمة', nour: 'نور', noor: 'نور', noha: 'نهى', hana: 'هنا', heba: 'هبة', rana: 'رنا', dina: 'دينا', aya: 'آية', salma: 'سلمى', yara: 'يارا', malak: 'ملك', nada: 'ندى', shaimaa: 'شيماء', doaa: 'دعاء', esraa: 'إسراء', menna: 'منة', asmaa: 'أسماء', basma: 'بسمة', nesma: 'نسمة', amal: 'أمل', eman: 'إيمان', iman: 'إيمان', hoda: 'هدى', dalia: 'داليا', ghada: 'غادة', hanan: 'حنان', samar: 'سمر', shahd: 'شهد', farida: 'فريدة', layla: 'ليلى', laila: 'ليلى', mai: 'مي', may: 'مي', reem: 'ريم', roaa: 'رؤى', soha: 'سها', toka: 'تقى', tasneem: 'تسنيم', youmna: 'يمنى', yomna: 'يمنى' };
-function parseFirstName(raw) { return ''; }
+function parseFirstName(raw) {
+  let t = noEmoji(String(raw || '').normalize('NFKC'))
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 4; i++) { const b = t.replace(TITLES, '').trim(); if (b === t) break; t = b; }
+  const words = t.split(' ').filter(Boolean);
+  if (!words.length) return '';
+  const pickOne = (w) => {
+    const lat = w.toLowerCase().replace(/[^a-z]/g, '');
+    if (lat && /^[a-z]+$/.test(lat)) {
+      if (LAT[lat]) return LAT[lat];
+      const keys = Object.keys(LAT).filter(k => k.length >= 3 && lat.startsWith(k)).sort((a, b) => b.length - a.length);
+      if (keys.length) return LAT[keys[0]];
+      return lat.length >= 3 ? w : '';
+    }
+    if (w.replace(/\s/g, '').length < 3) return '';
+    return w;
+  };
+  for (const w of words) { const r = pickOne(w); if (r) return r; }
+  return '';
+}
 function cleanName(n) {
   let t = noEmoji(String(n || '')).replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[0-9_@#|+*~^=<>\[\]{}\/\\-]+/g, ' ').replace(/[.،,]+\s*$/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return '';
@@ -1154,6 +1250,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     if (found.length) { const keep = found[0]; clean = clean.replace(emoRe, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
       if (st.sinceEmo >= 3 && keep !== st.lastEmo && clean) { clean = /[.!؟?،,]$/.test(clean) ? clean.slice(0, -1) + ' ' + keep : clean + ' ' + keep; st.sinceEmo = 0; st.lastEmo = keep; } } }
   clean = desassist(clean);
+  if (String(jid).includes('@g.us')) { try { const _sc2 = speakerCtx(jid); if (!_sc2.isHer) { const _b = clean; clean = clean.replace(/يا\s*(?:أميرة|اميرة|ميرو|أميرتي|اميرتي|روحي|قلبي|حياتي)(?=$|[\s،,.!؟:])[،,!:\s]*/g, '').replace(/[ \t]{2,}/g, ' ').trim(); if (_b !== clean) console.log('NAME GUARD stripped her vocative for sender=' + (_sc2.nm || 'other')); } } catch {} }
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
   const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
   let stickerOnly = false;
