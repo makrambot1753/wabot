@@ -1285,7 +1285,7 @@ function enqueue(sock, jid, m, text, mkey, media = null) {
   if (!(media && media.mime === 'image/webp')) heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
   p.msgs.push(text); p.m = m; if (media) p.media = media; clearTimeout(p.timer);
-  const wait = Date.now() - p.first > 7000 ? 300 : 600 + Math.random() * 300;
+  const wait = funChat(jid) ? 200 : (Date.now() - p.first > 7000 ? 300 : 600 + Math.random() * 300);
   p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
   pend.set(jid, p);
 }
@@ -1425,9 +1425,9 @@ async function handle(sock, m) {
   if (isGroup && body && !m.key.fromMe) { const _spk = speakerOf(m); groupPush(jid, _spk.name || m.pushName || String(m.key.participant || '').split('@')[0], body); }
   if (!PLAIN) { const ib = (globalThis.inbox = globalThis.inbox || []); ib.push({ t: new Date().toISOString(), jid: String(jid).slice(0, 40), grp: isGroup, from: String(m.key.participant || jid).split('@')[0], name: m.pushName || '', txt: String(body || '').slice(0, 90), mj: (ctx?.mentionedJid || []).map(x => String(x)).slice(0, 3), replyTo: String(ctx?.participant || '') }); while (ib.length > 25) ib.shift(); }
   if (isGroup) {
-    if (GROUP_MODE === 'off') return;
-    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned) return;
-    const _addressed = hasPrefix || mentioned;
+    if (GROUP_MODE === 'off' && !funChat(jid)) return;
+    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned && !funChat(jid)) return;
+    const _addressed = hasPrefix || mentioned || funChat(jid);
     if (_addressed) console.log('GROUP addressed, no cooldown');
     else { const gl = groupLast.get(jid) || 0; if (Date.now() - gl < 8000) { console.log('GROUP cooldown skip', Date.now() - gl); return; } }
   }
