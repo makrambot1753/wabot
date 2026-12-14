@@ -1247,6 +1247,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     if (found.length) { const keep = found[0]; clean = clean.replace(emoRe, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
       if (st.sinceEmo >= 3 && keep !== st.lastEmo && clean) { clean = /[.!؟?،,]$/.test(clean) ? clean.slice(0, -1) + ' ' + keep : clean + ' ' + keep; st.sinceEmo = 0; st.lastEmo = keep; } } }
   clean = desassist(clean);
+  { const _tb = clean; clean = clean.replace(/(^|\s)يا\s*(عم|باشا|بشمهندس|معلم|زعيم)(?=$|[\s،,.!؟:])[،,!:\s]*/g, '$1').replace(/[ \t]{2,}/g, ' ').trim(); if (_tb !== clean) console.log('TITLE GUARD stripped'); }
   if (String(jid).includes('@g.us')) { try { const _sc2 = speakerCtx(jid); if (!_sc2.isHer) { const _b = clean; clean = clean.replace(/يا\s*(?:أميرة|اميرة|ميرو|أميرتي|اميرتي|روحي|قلبي|حياتي)(?=$|[\s،,.!؟:])[،,!:\s]*/g, '').replace(/[ \t]{2,}/g, ' ').trim(); if (_b !== clean) console.log('NAME GUARD stripped her vocative for sender=' + (_sc2.nm || 'other')); } } catch {} }
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
   const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
