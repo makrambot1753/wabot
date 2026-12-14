@@ -588,7 +588,7 @@ async function matchSticker(jid, text) {
     const x = l[n - 1]; if (lastMatched.get(jid) === x.id) return null; lastMatched.set(jid, x.id); console.log('STICKER MATCH', n, JSON.stringify(x.desc.slice(0, 60))); return x;
   } catch (e) { console.error('match err', e.message); return null; }
 }
-async function sendMatched(sock, jid, m, text) { if (PLAIN) return; try { const x = await matchSticker(jid, text); if (x) { await sleep(900); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }); } } catch (e) { console.error('sendMatched err', e.message); } }
+async function sendMatched(sock, jid, m, text) { if (PLAIN && !funChat(jid)) return; try { const x = await matchSticker(jid, text); if (x) { await sleep(900); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }); } } catch (e) { console.error('sendMatched err', e.message); } }
 async function toSticker(buf) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'st-'));
   const i = path.join(d, 'in'), o = path.join(d, 'o.webp');
@@ -1259,7 +1259,7 @@ async function converse(sock, jid, m, text, mkey, media = null) {
   } else st.lastVoice = false;
   if (String(jid).endsWith('@g.us') && clean) { clean = clean.replace(/يا\s*جماع[هة]/g, '').replace(/يا\s*شباب/g, '').replace(/أنتو|انتو|أنتم|انتم/g, 'انت').replace(/كلكو|كلكم/g, 'انت').replace(/^\s*جماع[هة][\s،,:]*/, '').replace(/\s{2,}/g, ' ').trim(); }
 if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('REPLY L' + level, JSON.stringify(clean.slice(0, 140)), 'model', lastModelUsed, 'grp=' + String(jid).endsWith('@g.us')); try { await sock.sendMessage(jid, { text: clean }, { quoted: m }); globalThis.lastReply = { t: new Date().toISOString(), grp: String(jid).endsWith('@g.us'), txt: clean.slice(0, 120) }; console.log('SENT ok', clean.length); } catch (e) { globalThis.lastSendErr = String(e.message).slice(0, 200); console.log('SEND ERR', String(e.message).slice(0, 200)); } }
-  if (tag && !PLAIN) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
+  if (tag && (!PLAIN || funChat(jid))) { const mx = clean ? await matchSticker(jid, clean) : null; const x = mx || stickerFor('', tag, true); if (x) { st.stk = 0; if (clean && !stickerOnly) await sleep(1200); console.log('STICKER-IN-REPLY', tag); await sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, (clean && !stickerOnly) ? {} : { quoted: m }); } }
 }
 function enqueue(sock, jid, m, text, mkey, media = null) {
   if (!(media && media.mime === 'image/webp')) heatOf(mkey, 1);
@@ -1425,8 +1425,8 @@ async function handle(sock, m) {
   if (!body && !inner.imageMessage) return;
   const react = (e) => sock.sendMessage(jid, { react: { text: e, key: m.key } }).catch(() => {});
   const casual = !hasPrefix && body.length < 25 && /ه{3,}|شكر|تسلم|ميرسي|تمام|ماشي|اوكي|ok|😂|🤣|حلو|جامد|برافو|❤|👍/i.test(body);
-  if (!PLAIN && !hasPrefix && body.length < 40 && MOODS.some(([re]) => re.test(body)) && Math.random() < 0.35) { const x = stickerFor(body); if (x) { await sleep(900 + Math.random() * 1200); return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); } }
-  if (casual && !PLAIN) { await sleep(600 + Math.random() * 900); try { react(reactionFor(body)); } catch (e) {} } // react, then still answer in words
+  if ((!PLAIN || funChat(jid)) && !hasPrefix && body.length < 40 && MOODS.some(([re]) => re.test(body)) && Math.random() < 0.35) { const x = stickerFor(body); if (x) { await sleep(900 + Math.random() * 1200); return sock.sendMessage(jid, { sticker: fs.readFileSync(path.join(STK_DIR, x.id + '.webp')) }, { quoted: m }); } }
+  if (casual && (!PLAIN || funChat(jid))) { await sleep(600 + Math.random() * 900); try { react(reactionFor(body)); } catch (e) {} } // react, then still answer in words
   if (Math.random() < 0.3) react(reactionFor(body));
   const mkey = isGroup ? jid + '|' + (m.key.participant || '') : jid;
   if (isGroup) groupLast.set(jid, Date.now());
