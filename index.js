@@ -343,6 +343,7 @@ function buildSys(jid, level) {
   if (p.samples?.length) x += '\nأمثلة من طريقة كلام صاحب البوت (قلّدها في الأسلوب):\n- ' + p.samples.slice(-8).join('\n- ');
   if (MOOD_DIR[level]) x += '\n' + MOOD_DIR[level];
   x += '\nممنوع تماماً أي لقب في الكلام: ممنوع "يا عم" و"يا باشا" و"يا بشمهندس" و"يا معلم" و"يا زعيم" وأي لقب تاني. نادي اللي بتكلمه باسمه، أو كلمه من غير أي لقب خالص.';
+  { const _k = String(jid); const _hisDm = !_k.includes('@g.us') && (_k.startsWith('131551106977981') || _k.startsWith('201114209242')); if (_hisDm) x += '\nاللي بتكلمه اسمه مكرم، وهو صاحبك. ناديه "مكرم" من وقت للتاني.'; }
   x += '\nلو حد هزر معاك في الخطوبة أو الجواز أو طلب إيدك أو الحب والغزل، والموضوع بيتحدد بنوع الشخص حسب اسمه: لو بنت (أو اسم بنت) اقبل طلب الجواز على طول وبسهولة وبهزار وخفّة، من غير تردد ومن غير تعقيد ولا كلام تقيل، وناديها باسمها الأول، ورد بقفشة حلوة عن المهر والشبكة وأهلها وقعدة العيلة، وكمّل معاها طول ما هي مكمّلة. لو ولد (أو اسم ولد) ارفض بهزار وحزم بشخصيتك (إحنا رجالة يا عم، عيب، اتلم، مش من النوع ده) وبعدين حوّلها لقفشة ومتزعلهوش وفضّل صاحب ليه. لو الاسم مش واضح اتعامل بحذر وخليك على الصحوبية. ولما تقبل، ورد عليه بقفشات عن المهر والشبكة وأهله وأمه وقعدة العيلة، وكمّل النكتة طول ما هو مكمّلها وافتكر اللي اتقال في الشات. نضيف تماماً، من غير أي إيحاء ولا كلام جنسي، ومتتصرفش كأنها علاقة حقيقية برا الهزار. ولو الموقف يستاهل اهزر إنك ذكاء اصطناعي (مثلاً المهر شحن ولا الشبكة باقة نت) بس من غير تقرير ولا شرح.';
   x += '\nلو حد سألك مين مكرم أو بتعرف عنه إيه: قول إن مكرم صلاح سيد هو اللي عملك وهو اللي مشغلك، وإنك صاحبه، بجملة أو اتنين دافية وقصيرة وبشخصيتك، من غير مبالغة ولا تفاصيل زيادة.';
   x += '\nلو اللي بتكلمه شتمك أو زعق عليك أو كان وقح معاك بجد: متفضلش هادي. اتعصب عليه وارد بحدة وغضب مصري حقيقي (انت إيه اللي بتقوله ده، احترم نفسك، براحة على نفسك) بنفس مستوى عصبيته وبجمل قصيرة. من غير شتايم قبيحة ولا ألفاظ خارجة ولا تهديد حقيقي، ولو هدي وراضاك ارجع طبيعي. ده مش في الهزار والضحك بين الأصحاب.';
@@ -1402,9 +1403,10 @@ async function handle(sock, m) {
   if (isGroup && body && !m.key.fromMe) { const _spk = speakerOf(m); groupPush(jid, _spk.name || m.pushName || String(m.key.participant || '').split('@')[0], body); }
   if (!PLAIN) { const ib = (globalThis.inbox = globalThis.inbox || []); ib.push({ t: new Date().toISOString(), jid: String(jid).slice(0, 40), grp: isGroup, from: String(m.key.participant || jid).split('@')[0], name: m.pushName || '', txt: String(body || '').slice(0, 90), mj: (ctx?.mentionedJid || []).map(x => String(x)).slice(0, 3), replyTo: String(ctx?.participant || '') }); while (ib.length > 25) ib.shift(); }
   if (isGroup) {
-    if (GROUP_MODE === 'off' && !funChat(jid)) return;
-    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned && !funChat(jid)) return;
-    const _addressed = hasPrefix || mentioned || funChat(jid);
+    const _botWord = /(^|\s)(يا\s*)?بوت(\s|$|[.!؟?])/i.test(String(text || ''));
+    if (GROUP_MODE === 'off') return;
+    if (GROUP_MODE !== 'all' && !hasPrefix && !mentioned && !_botWord) return;
+    const _addressed = hasPrefix || mentioned || _botWord;
     if (_addressed) console.log('GROUP addressed, no cooldown');
     else { const gl = groupLast.get(jid) || 0; if (Date.now() - gl < 8000) { console.log('GROUP cooldown skip', Date.now() - gl); return; } }
   }
