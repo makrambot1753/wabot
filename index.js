@@ -437,19 +437,6 @@ async function aiOnce(prompt, key, level = 0, media = null) {
   let gemKey = process.env.GEMINI_KEY || ''; try { gemKey = gemKey || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
   const gen = async (extra) => {
     const sys = sysFor(extra); const msgs = histMsgs();
-    // Groq first (gpt-oss-120b), Gemini second
-    const om = [{ role: 'system', content: sys }, ...msgs]; if (media) om[om.length - 1] = { ...om[om.length - 1], content: om[om.length - 1].content + ' (المرفق مبعوت ووصفه مكتوب في النص اللي فوق: رد على محتواه من الوصف ده، ومتقولش إنك مش شايفه ولا تطلب يتبعت تاني)' };
-    for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
-      if (!groqKey) break;
-      for (const pen of [true, false]) {
-        try {
-          const body = { model, temperature: 1.1, top_p: 0.95, reasoning_effort: 'low', max_completion_tokens: 400, messages: om };
-          if (pen) { body.frequency_penalty = 0.8; body.presence_penalty = 0.6; }
-          const j = await fetchJ('https://api.groq.com/openai/v1/chat/completions', body, { authorization: 'Bearer ' + groqKey });
-          const t = j.choices?.[0]?.message?.content?.trim(); if (t) return [t, model];
-        } catch (e) { console.error('ai fail', model, pen, e.message); if (/429/.test(e.message)) await sleepMs(4000); }
-      }
-    }
     if (gemKey) {
       const contents = []; for (const x of msgs) { const role = x.role === 'assistant' ? 'model' : 'user'; if (contents.length && contents[contents.length - 1].role === role) contents[contents.length - 1].parts[0].text += '\n' + x.content; else contents.push({ role, parts: [{ text: x.content }] }); }
       if (contents[0]?.role !== 'user') contents.unshift({ role: 'user', parts: [{ text: '.' }] });
@@ -461,6 +448,18 @@ async function aiOnce(prompt, key, level = 0, media = null) {
           const j = await fetchJ('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 1.1, topP: 0.95, maxOutputTokens: 700 } }, { 'x-goog-api-key': gemKey }, 6000);
           const t = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim(); if (t) return [t, model];
         } catch (e) { console.error('ai fail', model, e.message); }
+      }
+    }
+    const om = [{ role: 'system', content: sys }, ...msgs]; if (media) om[om.length - 1] = { ...om[om.length - 1], content: om[om.length - 1].content + ' (المرفق مبعوت ووصفه مكتوب في النص اللي فوق: رد على محتواه من الوصف ده، ومتقولش إنك مش شايفه ولا تطلب يتبعت تاني)' };
+    for (const model of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
+      if (!groqKey) break;
+      for (const pen of [true, false]) {
+        try {
+          const body = { model, temperature: 1.1, top_p: 0.95, reasoning_effort: 'low', max_completion_tokens: 400, messages: om };
+          if (pen) { body.frequency_penalty = 0.8; body.presence_penalty = 0.6; }
+          const j = await fetchJ('https://api.groq.com/openai/v1/chat/completions', body, { authorization: 'Bearer ' + groqKey });
+          const t = j.choices?.[0]?.message?.content?.trim(); if (t) return [t, model];
+        } catch (e) { console.error('ai fail', model, pen, e.message); if (/429/.test(e.message)) await sleepMs(4000); }
       }
     }
     if (Date.now() - lastAiAt >= 46000) {
@@ -1248,7 +1247,6 @@ async function converse(sock, jid, m, text, mkey, media = null) {
     if (found.length) { const keep = found[0]; clean = clean.replace(emoRe, '').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').trim();
       if (st.sinceEmo >= 3 && keep !== st.lastEmo && clean) { clean = /[.!؟?،,]$/.test(clean) ? clean.slice(0, -1) + ' ' + keep : clean + ' ' + keep; st.sinceEmo = 0; st.lastEmo = keep; } } }
   clean = desassist(clean);
-  { const _tb = clean; clean = clean.replace(/(^|\s)يا\s*(عم|باشا|بشمهندس|معلم|زعيم)(?=$|[\s،,.!؟:])[،,!:\s]*/g, '$1').replace(/[ \t]{2,}/g, ' ').trim(); if (_tb !== clean) console.log('TITLE GUARD stripped'); }
   if (String(jid).includes('@g.us')) { try { const _sc2 = speakerCtx(jid); if (!_sc2.isHer) { const _b = clean; clean = clean.replace(/يا\s*(?:أميرة|اميرة|ميرو|أميرتي|اميرتي|روحي|قلبي|حياتي)(?=$|[\s،,.!؟:])[،,!:\s]*/g, '').replace(/[ \t]{2,}/g, ' ').trim(); if (_b !== clean) console.log('NAME GUARD stripped her vocative for sender=' + (_sc2.nm || 'other')); } } catch {} }
   st.stk++; if (tag && st.stk < 2 && clean) tag = null; // not in consecutive replies
   const playful = /ه{3,}|شكر|تسلم|ميرسي|حلو|جامد|برافو|تمام|ماشي|معلم|صباح|مساء|ازيك|عامل ايه|بحبك|باشا|نكت|هزار|ضحك|مبروك|تعال/.test(text);
