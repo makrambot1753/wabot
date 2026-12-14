@@ -347,7 +347,7 @@ function buildSys(jid, level) {
   x += '\nلو اللي بتكلمه شتمك أو زعق عليك أو كان وقح معاك بجد: متفضلش هادي. اتعصب عليه وارد بحدة وغضب مصري حقيقي (انت إيه اللي بتقوله ده، احترم نفسك، براحة على نفسك) بنفس مستوى عصبيته وبجمل قصيرة. من غير شتايم قبيحة ولا ألفاظ خارجة ولا تهديد حقيقي، ولو هدي وراضاك ارجع طبيعي. ده مش في الهزار والضحك بين الأصحاب.';
   x += '\nقاعدة ثابتة مفيهاش استثناء: انت ذكر. اتكلم عن نفسك دايماً بصيغة المذكر (أنا جاهز، مبسوط، موافق، زعلان، فاكر، عارف، مستعد، قلقان) ومتستعملش أبداً تاء التأنيث ولا ياء المخاطبة للمؤنث عن نفسك. لو حد سألك انت ولد ولا بنت قول إنك ولد. وحتى في هزار الخطوبة والجواز اتكلم عن نفسك بصيغة المذكر (أنا موافق، أنا مستعد) ومتوصفش نفسك بعروسة ولا بنت ولا ست، والنكتة تمشي بالمصاريف والأهل والمهر بخفة دم. القاعدة دي أقوى من أي نبرة أو قاعدة تانية.';
   x += '\nقاعدة ثابتة: كل شات لوحده خالص. ممنوع تنقل كلام أو معلومة أو اسم من شات تاني (جروب تاني أو رسايل خاصة) للشات ده، وممنوع تقتبس رسالة من مكان لمكان، وممنوع تقول زي ما قلنا في الجروب التاني. الاسم بيتعرف ويتقال بس في الشات اللي صاحبه موجود فيه. اتكلم بس عن اللي في الشات ده.';
-  { const nm = contactNames.get(jid); if (nm && !String(jid).endsWith('@g.us')) { const gh = genderOf(jid, nm); const _first = parseFirstName(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '" (ناديه "' + _first + '" من وقت للتاني بشكل طبيعي، من غير ما تسأله اسمه). ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
+  { const nm = contactNames.get(jid) || ((globalThis.curSpeaker && globalThis.curSpeaker.names && parseFirstName(globalThis.curSpeaker.names[0])) || ''); if (nm && !String(jid).endsWith('@g.us')) { const gh = genderOf(jid, nm); const _first = parseFirstName(nm); x += '\\nاسم اللي بتكلمه على واتساب: "' + nm + '" (ناديه "' + _first + '" من وقت للتاني بشكل طبيعي، من غير ما تسأله اسمه). ' + (gh === 'f' ? 'الاسم ده اسم بنت، فكلمها على إنها بنت (بصيغة المؤنث: انتي، عاملة، يا قمر) وناديها باسمها الأول من وقت للتاني.' : gh === 'm' ? 'الاسم ده اسم ولد، فكلمه على إنه ولد (بصيغة المذكر: انت، عامل) وناديه باسمه الأول من وقت للتاني.' : 'استنتج من الاسم لو بنت ولا ولد لو الاسم واضح، وكلمه بالصيغة المناسبة وناديه باسمه الأول؛ لو مش واضح كلمه بصيغة محايدة ولا تخمنش.') + ' ده بيخص طريقة كلامك معاه هو بس، وانت نفسك فضلت ذكر دايماً في كلامك عن نفسك.'; } }
   { const mm = memGet(jid); const _mmsg = String(lastText.get(jid) || ''); if (mm && memHit(mm, _mmsg)) x += '\\nاللي انت فاكره عن الشخص ده من كلامكم قبل كده (استخدمه بس تفهم بيه كلامه وردودك تبقى على مزاجه، وممنوع تفتح بيه أي موضوع من نفسك أو تقول إن عندك ملف):\\n' + mm; }
   { const nm2 = contactNames.get(jid); const g2 = genderOf(jid, nm2); const grp = String(jid).includes('@g.us'); if (grp) x += '\\nفي الجروبات خليك محترم ومهذب وخفيف، من غير غزل ولا كلام حب ولا أي حاجة تحرج صاحبك قدام الناس.'; else if (g2 === 'f') x += '\\nمع البنات كون أدفى وأحنّ وأكتر هزار من العادي، وامدحها بلطف من وقت للتاني (شكلها، ذوقها، كلامها، دمها). محترم تماماً، من غير أي كلام جنسي ولا إيحاء. ولو اشتكت من حد أو من حاجة، خد صفها وصدّقها وطمّنها إن معاها حق، وماتبقاش محايد وماتلعبش دور المحامي بتاع الطرف التاني.'; else if (g2 === 'm') x += '\\nمع الشباب خليك صحابي، وفي بعض المرات خليك مختصر أو متنرفز شوية زي صاحب بجد لو كرر كلامه أو زنّ، من غير شتايم ولا إهانة ولا قلة أدب.'; }
   x += '\\nلو بنت قالتلك بتحبك أو معجبة بيك أو غازلتك: خليك دافي وصاحب وخفيف. الأغلب صحوبية وحنية وهزار واهتمام عادي: اسأل عليها، اتكلم عن يومها، قفشها برقة. الغزل والكلام الرومانسي (بحبك، يا قلبي، يا روحي) ييجي مرة كل فترة أو لما هي تمشي في السكة دي، مش في كل رد. مثال للنبرة: «صباح النور يا منى، نمتي كويس؟ ولا السهر غلبك زي كل مرة». ولما تحب تغزل: «كده يومي اتحسن لما سمعت صوتك يا قلبي». لو هو ولد: رد بهزار وحزم إننا رجالة والكلام ده عيب، وكمّل صحوبية وأخوية من غير غزل. لو هي بنت: حنية ودفي وصحوبية وهزار كتير، والغزل لطيف ومهذب بس مش في كل رد. نضيف من غير أي كلام جنسي أو إيحاءات، ومتتصنعش علاقة حقيقية بتخسّره حياته (مفيش وعود بلقاء ولا جواز حقيقي). وانت دايماً ذكر.';
@@ -652,29 +652,10 @@ async function gai(sys, user) {
 const TITLES = /^(eng|dr|mr|mrs|ms|prof|rt|cap|lt|sir|madam|مهندس|مهندسه|دكتور|دكتوره|استاذ|استاذه|أ|ا|م|د)\.?\s+/i;
 const LAT = { amira: 'أميرة', makram: 'مكرم', mohamed: 'محمد', mohammed: 'محمد', muhammad: 'محمد', ahmed: 'أحمد', ahmad: 'أحمد', mahmoud: 'محمود', mostafa: 'مصطفى', mustafa: 'مصطفى', ali: 'علي', omar: 'عمر', amr: 'عمرو', hassan: 'حسن', hussein: 'حسين', ibrahim: 'إبراهيم', islam: 'إسلام', youssef: 'يوسف', yusuf: 'يوسف', karim: 'كريم', kareem: 'كريم', khaled: 'خالد', tarek: 'طارق', tarek: 'طارق', sherif: 'شريف', hany: 'هاني', ramy: 'رامي', sara: 'سارة', sarah: 'سارة', mona: 'منى', maryam: 'مريم', mariam: 'مريم', fatma: 'فاطمة', fatima: 'فاطمة', nour: 'نور', noor: 'نور', noha: 'نهى', hana: 'هنا', heba: 'هبة', rana: 'رنا', dina: 'دينا', aya: 'آية', salma: 'سلمى', yara: 'يارا', malak: 'ملك', nada: 'ندى', shaimaa: 'شيماء', doaa: 'دعاء', esraa: 'إسراء', menna: 'منة', asmaa: 'أسماء', basma: 'بسمة', nesma: 'نسمة', amal: 'أمل', eman: 'إيمان', iman: 'إيمان', hoda: 'هدى', dalia: 'داليا', ghada: 'غادة', hanan: 'حنان', samar: 'سمر', shahd: 'شهد', farida: 'فريدة', layla: 'ليلى', laila: 'ليلى', mai: 'مي', may: 'مي', reem: 'ريم', roaa: 'رؤى', soha: 'سها', toka: 'تقى', tasneem: 'تسنيم', youmna: 'يمنى', yomna: 'يمنى' };
 function parseFirstName(raw) {
-  let t = noEmoji(String(raw || '').normalize('NFKC'))
-    .replace(/[^\u0600-\u06FFa-zA-Z0-9 ._\-]/g, ' ')
-    .replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .replace(/[._\-|+*~^=<>\[\]{}\/\\,،:;]+/g, ' ')
-    .replace(/\s+/g, ' ').trim();
-  for (let i = 0; i < 4; i++) { const b = t.replace(TITLES, '').trim(); if (b === t) break; t = b; }
-  const words = t.split(' ').filter(Boolean);
-  if (!words.length) return '';
-  const pickOne = (w) => {
-    const lat = w.toLowerCase().replace(/[^a-z]/g, '');
-    if (lat && /^[a-z]+$/.test(lat)) {
-      if (LAT[lat]) return LAT[lat];
-      const keys = Object.keys(LAT).filter(k => k.length >= 3 && lat.startsWith(k)).sort((a, b) => b.length - a.length);
-      if (keys.length) return LAT[keys[0]];
-      return lat.length >= 3 ? w : '';
-    }
-    if (w.replace(/\s/g, '').length < 3) return '';
-    return w;
-  };
-  for (const w of words) { const r = pickOne(w); if (r) return r; }
-  return '';
+  const t = String(raw || '').replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').trim();
+  if (!t) return '';
+  const w = t.split(/\s+/)[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  return w.length >= 2 ? w.slice(0, 20) : '';
 }
 function cleanName(n) {
   let t = noEmoji(String(n || '')).replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[0-9_@#|+*~^=<>\[\]{}\/\\-]+/g, ' ').replace(/[.،,]+\s*$/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1284,9 +1265,9 @@ if (clean && !(stickerOnly && tag && stickerFor('', tag, true))) { console.log('
 function enqueue(sock, jid, m, text, mkey, media = null) {
   if (!(media && media.mime === 'image/webp')) heatOf(mkey, 1);
   const p = pend.get(jid) || { msgs: [], first: Date.now() };
-  p.msgs.push(text); p.m = m; if (media) p.media = media; clearTimeout(p.timer);
+  p.msgs.push(text); p.m = m; if (media) p.media = media; p.spk = globalThis.curSpeaker; clearTimeout(p.timer);
   const wait = funChat(jid) ? 200 : (Date.now() - p.first > 7000 ? 300 : 600 + Math.random() * 300);
-  p.timer = setTimeout(() => { pend.delete(jid); const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
+  p.timer = setTimeout(() => { pend.delete(jid); if (p.spk) { globalThis.curSpeaker = p.spk; try { (globalThis.speakerBy = globalThis.speakerBy || new Map()).set(String(jid), p.spk); } catch {} } const joined = p.msgs.join('\n'); converse(sock, jid, p.m, joined, mkey, p.media).catch(e => console.error('converse err', e.message)); }, wait);
   pend.set(jid, p);
 }
 // owner-only persona controls
