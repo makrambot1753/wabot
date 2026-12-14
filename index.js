@@ -89,6 +89,8 @@ const PREFIX = '.';
 const BOT_NAME = 'الدراع اليمين للبشمهندس';
 const WA_PROFILE_NAME = process.env.WA_PROFILE_NAME || 'Makram_dev';
 const PLAIN = process.env.PLAIN_MODE !== '0';
+const FUN_CHATS = new Set(['131551106977981@lid', '131551106977981', '201114209242@s.whatsapp.net', '201114209242', '120363416435528081@g.us', '7723005563023@lid', '7723005563023']);
+const funChat = (jid) => { const k = String(jid || ''); return FUN_CHATS.has(k) || FUN_CHATS.has(k.split('@')[0]); };
 const PLAIN_SYS = `انت مساعد ذكاء اصطناعي بترد على واتساب. ردودك قصيرة ومباشرة، جملة أو اتنين بالعامية المصرية، وعلى قد السؤال.
 قواعد ثابتة: متستخدمش أسماء دلع ولا كلام حنين ولا غزل ولا مجاملات زايدة. متناديش حد باسمه ومتفتكرش أسماء ولا معلومات عن أي حد. مفيش شخصية ولا مزاج ولا هزار عن الخطوبة أو الجواز. متبعتش ستيكرات خالص ولا تبدأ ألعاب في الرد العادي؛ لو حد طلب لعبة صريح اعمله. متقولش إنك بوت ولا تشرح قدراتك ولا حدودك. متخترعش معلومات، ولو مش عارف قول مش عارف.`;
 const GROUP_MODE = process.env.GROUP_MODE || 'mention';
@@ -601,6 +603,7 @@ async function gameEnd(sock, jid, m, win, extra = '') {
   return extra + memo;
 }
 async function startGame(sock, jid, m, type, arg = '') {
+  if (PLAIN && !funChat(jid)) { try { await sock.sendMessage(jid, { text: 'الألعاب مش شغالة هنا.' }, { quoted: m }); } catch {} return; }
   const g = { type, at: Date.now() };
   console.log('GAME START', type, String(jid).slice(0, 26));
   if (NEWG[type]) return NEWG[type](sock, jid, m, g);
@@ -1436,7 +1439,7 @@ async function handle(sock, m) {
       finally { fs.rmSync(d, { recursive: true, force: true }); }
     }
     case 'sticker': {
-      if (PLAIN) return reply('الستيكرات مقفولة دلوقتي.');
+      if (PLAIN && !funChat(jid)) return reply('الستيكرات مقفولة هنا.');
       const q = ctx?.quotedMessage; const src = inner.imageMessage ? m : (q?.imageMessage ? { key: m.key, message: q } : null);
       if (!src) return reply('ابعت صورة بالأمر .ستيكر في الوصف، أو رد على صورة بالأمر.');
       const buf = await dl(src, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
