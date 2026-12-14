@@ -213,6 +213,16 @@ async function forceCleanBackup() {
     console.log('CLEAN STATE UPLOADED (dead login removed from backup)');
   } catch (e) { console.error('clean backup err', e.message); }
 }
+function seedMemory() {
+  try {
+    const seed = process.env.MEMORY_SEED || '';
+    if (!seed) return;
+    if (fs.existsSync(MEM_FILE)) return;
+    fs.mkdirSync('stickers', { recursive: true });
+    fs.writeFileSync(MEM_FILE, seed);
+    console.log('MEMORY SEEDED from env, bytes=' + seed.length);
+  } catch (e) { console.error('memory seed err', e.message); }
+}
 function wipeMemoryOnce() {
   vipEnsure('before memory wipe');
   const marker = path.join('stickers', 'reset_v2.marker');
@@ -1760,6 +1770,7 @@ async function start0() {
   await restoreState();
   purgeKnown();
   wipeMemoryOnce();
+  seedMemory();
   vipEnsure('boot');
   if (process.env.RESET_SESSIONS === '1') { console.log('RESET_SESSIONS set, clearing signal sessions at boot'); clearSessionFiles('boot flag'); }
   try { const _mark = path.join('stickers', 'boot-clear.txt'); const _want = 'v2'; const _have = fs.existsSync(_mark) ? String(fs.readFileSync(_mark, 'utf8')).trim() : ''; if (_have !== _want) { console.log('BOOT CLEAR once', _want); clearSessionFiles('boot-once'); fs.writeFileSync(_mark, _want); scheduleBackup(); } else console.log('BOOT CLEAR already done', _have); } catch (e) { console.log('boot clear err', e.message); }
