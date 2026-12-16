@@ -1105,6 +1105,11 @@ async function say(sock, jid, m, text) {
   for (let i = 0; i < Math.min(parts.length, 5); i++) { await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1200 + Math.min(2500, parts[i].length * 8)); await sock.sendMessage(jid, { text: noEmoji(parts[i]) }, i === 0 ? { quoted: m } : {}); }
   await sock.sendPresenceUpdate('paused', jid).catch(() => {});
 }
+function addrToBot(sock, obj) {
+  const c0 = obj?.contextInfo || {};
+  const ids0 = [String(sock.user?.id || '').split(':')[0], String(sock.user?.lid || '').split(':')[0], String(globalThis.myLid || '')].filter(Boolean);
+  return (c0.mentionedJid || []).map(String).some(j => ids0.some(id => j.includes(id))) || !!(c0.participant && ids0.some(id => String(c0.participant).includes(id)));
+}
 async function docText(buf, mime, fname) {
   const ext = ((String(fname).match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
   const isDocx = ext === 'docx' || /wordprocessingml/.test(mime);
@@ -1451,11 +1456,12 @@ async function handle(sock, m) {
       if (!out) return sock.sendMessage(jid, { text: 'السيستم تقيل عليا دلوقتي، ابعتلي تاني كمان شوية وهشرحهولك' }, { quoted: m });
       return say(sock, jid, m, out);
     } catch (e) { console.error('doc err', e.message); return sock.sendMessage(jid, { text: 'معرفتش أفتح الملف ده، جرب تبعته تاني' }, { quoted: m }); }
-  } else if (inner.audioMessage && !isGroup) {
+  } else if (inner.audioMessage && (!isGroup || addrToBot(sock, inner.audioMessage))) {
     let tx = ''; try { const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); tx = await transcribeAudio(buf, inner.audioMessage.mimetype); } catch (e) { console.error('audio err', e.message); }
     pushHist(jid, 'user', '[بعت فويس]');
     if (tx && EXPL_RE.test(tx)) { console.log('VOICE ask (voice note) intent=explain'); return voiceExplain(sock, jid, m, tx, parseRange(tx)); }
-    if (tx && tx.length < 400) { console.log('VOICE ask (voice note) intent=chat'); return voiceChat(sock, jid, m, tx); }
+    if (tx && tx.length < 400 && !isGroup) { console.log('VOICE ask (voice note) intent=chat'); return voiceChat(sock, jid, m, tx); }
+    if (isGroup) console.log('VOICE group transcribed', tx ? tx.length : 0);
     return enqueue(sock, jid, m, tx ? '(فويس نوت، ده اللي اتقال فيه) ' + tx : '[بعتلك فويس مش واضح، اطلب منه يعيده بلطف]', jid);
   } else if (inner.videoMessage || inner.audioMessage || inner.documentMessage) {
     if (inner.videoMessage) lastVideo.set(jid, { key: m.key, message: m.message, at: Date.now() });
