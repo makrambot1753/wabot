@@ -30,19 +30,33 @@ async function restoreState() {
     console.log('STATE RESTORED');
   } catch (e) { console.error('restore failed', e.message); }
 }
-let backupTimer = null;
-function scheduleBackup() {
+let backupTimer = null, backupDirty = false, lastBackupAt = 0, backupBackoffUntil = 0;
+const BACKUP_MIN_GAP = 10 * 60 * 1000;
+const BACKUP_FAIL_BACKOFF = 45 * 60 * 1000;
+function scheduleBackup(force) {
   if (!HF_TOKEN || !HF_DATASET) return;
-  clearTimeout(backupTimer);
+  backupDirty = true;
+  if (backupTimer) return;
+  const now = Date.now();
+  const nextAllowed = Math.max(force ? now : lastBackupAt + BACKUP_MIN_GAP, backupBackoffUntil);
   backupTimer = setTimeout(async () => {
+    backupTimer = null;
+    if (!backupDirty) return;
     if (!globalThis.waUp) { console.log('BACKUP skipped (not connected)'); return; }
+    backupDirty = false;
     try {
       execFileSync('tar', ['czf', '/tmp/state.tgz', 'auth', 'stickers']);
       const { uploadFile } = await import('@huggingface/hub');
       await uploadFile({ repo: { type: 'dataset', name: HF_DATASET }, credentials: { accessToken: HF_TOKEN }, file: { path: 'state.tgz', content: new Blob([fs.readFileSync('/tmp/state.tgz')]) }, commitTitle: 'state backup' });
-      console.log('STATE BACKED UP');
-    } catch (e) { console.error('backup failed', e.message); }
-  }, 4000);
+      lastBackupAt = Date.now();
+      console.log('STATE BACKED UP (throttled, min gap ' + Math.round(BACKUP_MIN_GAP / 60000) + 'm)');
+    } catch (e) {
+      backupDirty = true;
+      backupBackoffUntil = Date.now() + BACKUP_FAIL_BACKOFF;
+      console.error('backup failed', e.message, '-> next try in ' + Math.round(BACKUP_FAIL_BACKOFF / 60000) + 'm');
+      scheduleBackup();
+    }
+  }, Math.max(4000, nextAllowed - now));
 }
 if (process.env.PORT) {
   http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/admin') return adminHandler(q, r); const ADMIN_TOKEN = process.env.ADMIN_TOKEN || process.env.GROQ_KEY || ''; const tk = ADMIN_TOKEN ? require_sha(ADMIN_TOKEN) : '';
