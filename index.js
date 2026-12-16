@@ -1873,8 +1873,9 @@ async function selftest() {
   out('CLEANUP done (test data removed)');
 }
 async function start() {
+  if (globalThis.starting) { console.log('start skipped (already starting)'); return; }
   globalThis.starting = true;
-  try { await start0(); } finally { globalThis.starting = false; }
+  try { return await start0(); } finally { globalThis.starting = false; }
 }
 async function start0() {
   await restoreState();
@@ -1962,7 +1963,11 @@ async function start0() {
       const steps = [3000, 5000, 10000, 30000, 60000];
       const delay = code === 440 ? (globalThis.closeCount >= 3 ? 60000 : 15000) : steps[Math.min(globalThis.closeCount, 5) - 1];
       console.log('reconnect in', delay, 'ms close#' + globalThis.closeCount, code === 440 ? '(440 = replaced/conflict, backing off)' : '');
-      setTimeout(start, delay);
+      try { sock.ev.removeAllListeners('connection.update'); } catch {}
+      try { sock.ws?.close(); } catch {}
+      try { sock.end(undefined); } catch {}
+      if (globalThis.reconnectTimer) clearTimeout(globalThis.reconnectTimer);
+      globalThis.reconnectTimer = setTimeout(() => { globalThis.reconnectTimer = null; start().catch(e => console.error('reconnect start err', e.message)); }, delay);
     }
   });
   if (!globalThis.autoTimer) globalThis.autoTimer = setInterval(() => { for (const [jid, ts] of autoSeen) { const idle = Date.now() - ts; if (idle > 25 * 60 * 1000 && idle < 3 * 3600 * 1000 && Date.now() - (autoLast.get(jid) || 0) > 6 * 3600 * 1000 && !gstate.get(jid) && Math.random() < 0.25) autoPlay(globalThis.curSock, jid).catch(() => {}); } }, 10 * 60 * 1000);
@@ -1971,7 +1976,7 @@ async function start0() {
     try {
       if (globalThis.waUp) { globalThis.waDownSince = 0; return; }
       if (!globalThis.waDownSince) globalThis.waDownSince = Date.now();
-      if (globalThis.starting) return;
+      if (globalThis.starting || globalThis.reconnectTimer) return;
       try { if (globalThis.curSock && !globalThis.curSock.authState?.creds?.registered) { return; } } catch {}
       if (Date.now() - globalThis.waDownSince > 180000) {
         globalThis.waDownSince = Date.now();
