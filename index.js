@@ -1091,6 +1091,21 @@ async function say(sock, jid, m, text) {
   for (let i = 0; i < Math.min(parts.length, 5); i++) { await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1200 + Math.min(2500, parts[i].length * 8)); await sock.sendMessage(jid, { text: noEmoji(parts[i]) }, i === 0 ? { quoted: m } : {}); }
   await sock.sendPresenceUpdate('paused', jid).catch(() => {});
 }
+async function docText(buf, mime, fname) {
+  const ext = ((String(fname).match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+  const isDocx = ext === 'docx' || /wordprocessingml/.test(mime);
+  const textish = !isDocx && (/^text\//.test(mime) || /^application\/(json|csv|xml|x-yaml|rtf|sql)/.test(mime) || ['txt', 'csv', 'json', 'md', 'log', 'srt', 'vtt', 'html', 'htm', 'xml', 'yaml', 'yml', 'tsv'].includes(ext));
+  if (textish) return buf.toString('utf8').replace(/\r/g, '').trim();
+  if (isDocx) {
+    const f = '/tmp/doc_' + Date.now() + '.docx';
+    fs.writeFileSync(f, buf);
+    try {
+      const xml = execFileSync('unzip', ['-p', f, 'word/document.xml'], { maxBuffer: 96 * 1024 * 1024 }).toString('utf8');
+      return xml.replace(/<\/w:p>/g, '\n').replace(/<w:tab[^>]*\/>/g, '\t').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    } finally { try { fs.rmSync(f, { force: true }); } catch {} }
+  }
+  return '';
+}
 async function studyRun(sock, jid, m, st, question, range) {
   let parts, note = '';
   if (st.kind === 'pdf') {
@@ -1393,16 +1408,35 @@ async function handle(sock, m) {
       }
       return;
     }
-  } else if (inner.documentMessage && /pdf/i.test(inner.documentMessage.mimetype || '') && !isGroup) {
-    if (Number(inner.documentMessage.fileLength) > 18 * 1024 * 1024) return sock.sendMessage(jid, { text: 'الملف ده كبير أوي، ابعتلي نسخة أصغر من 18 ميجا أو جزء منه' }, { quoted: m });
+  } else if (inner.documentMessage) {
+    const dm = inner.documentMessage;
+    const mime = String(dm.mimetype || '').toLowerCase();
+    const fname = String(dm.fileName || 'ملف');
+    const cap = String(dm.caption || '').trim();
+    let addressed = true;
+    if (isGroup) {
+      const c0 = dm.contextInfo || {};
+      const ids0 = [String(sock.user?.id || '').split(':')[0], String(sock.user?.lid || '').split(':')[0], String(globalThis.myLid || '')].filter(Boolean);
+      addressed = (c0.mentionedJid || []).map(String).some(j => ids0.some(id => j.includes(id))) || !!(c0.participant && ids0.some(id => String(c0.participant).includes(id)));
+    }
+    if (!addressed) return;
+    if (Number(dm.fileLength) > 18 * 1024 * 1024) return sock.sendMessage(jid, { text: 'الملف ده كبير أوي، ابعتلي نسخة أصغر من 18 ميجا أو جزء منه' }, { quoted: m });
+    console.log('DOC in', fname, mime, dm.fileLength);
     try {
       const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
-      const st = { kind: 'pdf', buf, at: Date.now() }; lastStudy.set(jid, st);
-      const cap = (inner.documentMessage.caption || '').trim();
-      const q = cap && !/^[.!\/]/.test(cap) ? cap : 'ده ملف PDF بعتهولك صاحبك للمذاكرة. اشرحله اللي فيه: الموضوع، النقط المهمة بالترتيب، واللي يتحفظ.';
-      await studyRun(sock, jid, m, st, q, parseRange(cap));
-    } catch (e) { console.error('pdf err', e.message); await sock.sendMessage(jid, { text: 'معرفتش أفتح الملف ده، جرب تبعته تاني' }, { quoted: m }); }
-    return;
+      const q = cap && !/^[.!\/]/.test(cap) ? cap : 'ده ملف بعتهولك صاحبك. اقراه كله واشرحهولي بالتفصيل وبأبسط طريقة ممكنة: الموضوع، أهم النقط بالترتيب، وأي أرقام أو تواريخ أو تعليمات مهمة، وفي الآخر خلاصة في سطرين.';
+      if (/pdf/.test(mime) || /\.pdf$/i.test(fname)) {
+        const st = { kind: 'pdf', buf, at: Date.now() }; lastStudy.set(jid, st);
+        await studyRun(sock, jid, m, st, q, parseRange(cap));
+        return;
+      }
+      const text = await docText(buf, mime, fname);
+      if (!text) return sock.sendMessage(jid, { text: 'الملف ده مش عارف أقراه. ابعتلي PDF أو وورد أو نص أو صورة وأنا أشرحهولك.' }, { quoted: m });
+      console.log('DOC text chars', text.length, 'from', fname);
+      const out = await studyCall([{ text: 'محتوى الملف (' + fname + '):\n' + text.slice(0, 120000) }], q);
+      if (!out) return sock.sendMessage(jid, { text: 'السيستم تقيل عليا دلوقتي، ابعتلي تاني كمان شوية وهشرحهولك' }, { quoted: m });
+      return say(sock, jid, m, out);
+    } catch (e) { console.error('doc err', e.message); return sock.sendMessage(jid, { text: 'معرفتش أفتح الملف ده، جرب تبعته تاني' }, { quoted: m }); }
   } else if (inner.audioMessage && !isGroup) {
     let tx = ''; try { const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage }); tx = await transcribeAudio(buf, inner.audioMessage.mimetype); } catch (e) { console.error('audio err', e.message); }
     pushHist(jid, 'user', '[بعت فويس]');
