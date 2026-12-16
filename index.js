@@ -1166,8 +1166,38 @@ async function fishOgg(text) {
     if (!r.ok) throw new Error('fish ' + r.status); const b = Buffer.from(await r.arrayBuffer()); if (b.length < 2000) throw new Error('fish empty'); return b;
   } finally { clearTimeout(to); }
 }
+async function geminiTtsOgg(text) {
+  let gk = process.env.GEMINI_KEY || ''; try { gk = gk || fs.readFileSync('gemini_key', 'utf8').trim(); } catch {}
+  if (!gk) throw new Error('gemini tts no key');
+  const clean = String(text).replace(/\[singing\]/gi, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 1200);
+  const prompt = 'غني الكلام ده بصوتك بنغمة موسيقية بسيطة وواضحة (مش قراءة عادية)، بالعامية المصرية زي ما هو: ' + clean;
+  for (const model of ['gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts']) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } } }) });
+      if (!r.ok) throw new Error(model + ' ' + r.status);
+      const j = await r.json(); const part = (j.candidates?.[0]?.content?.parts || []).find(x => x.inlineData);
+      if (!part) throw new Error(model + ' no audio');
+      const mime = String(part.inlineData.mimeType || '');
+      const buf = Buffer.from(part.inlineData.data, 'base64');
+      if (buf.length < 2000) throw new Error(model + ' empty');
+      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-'));
+      const i = path.join(d, 'in.raw'), o = path.join(d, 'o.ogg');
+      try {
+        fs.writeFileSync(i, buf);
+        const args = /wav/i.test(mime) ? ['-y', '-i', i] : ['-y', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', i];
+        await run(FFMPEG, args.concat(['-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]));
+        const out = fs.readFileSync(o);
+        console.log('TTS gemini', model, mime, 'bytes', out.length);
+        globalThis.lastTts = 'gemini';
+        return out;
+      } finally { fs.rmSync(d, { recursive: true, force: true }); }
+    } catch (e) { console.error('gemini tts fail', e.message); }
+  }
+  throw new Error('gemini tts off');
+}
 async function ttsOgg(text, voice = 'ar-EG-SalmaNeural', owner = true, strict = false) {
   if (owner) { try { const raw = await fishOgg(text); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-')); const i = path.join(d, 'in.opus'), o = path.join(d, 'o.ogg'); try { fs.writeFileSync(i, raw); await run(FFMPEG, ['-y', '-i', i, '-t', '420', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '40k', '-application', 'voip', o]); const out = fs.readFileSync(o); globalThis.lastTts = 'fish'; return out; } finally { fs.rmSync(d, { recursive: true, force: true }); } } catch (e) { console.error('fish err', e.message); if (strict) throw e; } }
+  if (owner) { try { const g = await geminiTtsOgg(text); return g; } catch (e) { console.error('sing fallback gemini', e.message); } }
   if (strict) throw new Error('fish off');
   globalThis.lastTts = 'edge'; text = String(text).replace(/\[[a-z ]+\]/gi, ' ').replace(/\s{2,}/g, ' ');
   const tts = new MsEdgeTTS(); await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
