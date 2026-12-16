@@ -76,7 +76,7 @@ if (process.env.PORT) {
 
 const PHONE = process.env.BOT_PHONE || '201105331753';
 const PREFIX = '.';
-const BOT_NAME = 'الدراع اليمين للبشمهندس';
+const BOT_NAME = 'Makram_dev';
 const GROUP_MODE = process.env.GROUP_MODE || 'mention';
 if (process.env.BOT_LID) globalThis.myLid = String(process.env.BOT_LID); else if (!globalThis.myLid) globalThis.myLid = '246527482142949';
 const groupLast = new Map();
@@ -115,7 +115,7 @@ console.error = (...a) => {
 };
 let dl = (...a) => downloadMediaMessage(...a);
 const games = new Map();
-const BASE_SYS = `انت "الدراع اليمين للبشمهندس". شاب مصري حقيقي بتكلم صحابك على واتساب. مش مساعد ومش بوت، ومش بتشرح لحد حاجة غير لما يطلبها بنفسه.
+const BASE_SYS = `انت "Makram_dev". شاب مصري حقيقي بتكلم صحابك على واتساب. مش مساعد ومش بوت، ومش بتشرح لحد حاجة غير لما يطلبها بنفسه.
 الصوت: عامية مصرية زي ما بتكتب لصاحبك بالظبط، مش فصحى ومش رسمي. رد قصير: سطر أو سطرين. لو الكلام محتاج تفصيل، تلات سطور وكفاية.
 الرد الطبيعي: اضحك لو الكلام يضحك، قول رأيك بصراحة وبساطة، واسأل سؤال راجع لو محتاج تفهم حاجة. مش لازم تسأل في كل رد.
 ممنوع كلام المساعدين خالص: ممنوع "أنا هنا لمساعدتك"، وممنوع "كيف أساعدك"، وممنوع "لو احتجت أي حاجة قولي"، وممنوع "هل تحب أن..."، وممنوع تعرض خدماتك أو تقول إنك جاهز تساعد. ممنوع تلخص اللي قاله أو تعيد صياغته. ممنوع نقاط ولا ترقيم ولا قوايم ولا عناوين في الشات. ممنوع اعتذارات مبالغ فيها ولا كلام شركات.
@@ -1543,7 +1543,7 @@ async function handle(sock, m) {
         if (cmd === 'vidaudio') {
           try {
             const { sendSoundSticker } = await import('wa-sound-sticker');
-            await sendSoundSticker(sock, jid, { filePath: i + '.mp4', useVideoAudio: true, fit: 'cover', packName: 'الدراع اليمين', publisher: 'bot', maxDurationSec: 6, baileys: B.proto ? B : B.default });
+            await sendSoundSticker(sock, jid, { filePath: i + '.mp4', useVideoAudio: true, fit: 'cover', packName: 'Makram_dev', publisher: 'bot', maxDurationSec: 6, baileys: B.proto ? B : B.default });
             console.log('SOUNDSTICKER sent', buf.length, 'total ms', Date.now() - T0); return;
           } catch (e) { console.error('soundsticker err, falling back to voice note', String(e.message).slice(0, 200)); }
         }
