@@ -1508,6 +1508,25 @@ async function handle(sock, m) {
       return enqueue(sock, jid, m, '[بعتلك فيديو أو ملف]', jid);
     }
   }
+  if (inner.contactMessage || inner.contactsArrayMessage || inner.locationMessage || inner.liveLocationMessage) {
+    let label = '';
+    if (inner.contactMessage) {
+      const nm = inner.contactMessage.displayName || 'حد';
+      const vc = String(inner.contactMessage.vcard || '');
+      const ph = (vc.match(/waid=([0-9]+)/) || vc.match(/TEL[^:]*:([+0-9 ]+)/i) || [])[1] || '';
+      label = '(بعتلك كونتاكت اسمه ' + nm + (ph ? ' ورقمه ' + String(ph).replace(/[^0-9+]/g, '') : '') + ')';
+    } else if (inner.contactsArrayMessage) {
+      const arr = inner.contactsArrayMessage.contacts || [];
+      label = '(بعتلك ' + arr.length + ' كونتاكت: ' + arr.map(c => c.displayName).filter(Boolean).slice(0, 5).join('، ') + ')';
+    } else {
+      const lm = inner.locationMessage || inner.liveLocationMessage || {};
+      label = '(بعتلك لوكيشن' + (lm.name ? ' اسمه ' + lm.name : '') + (lm.degreesLatitude != null ? ' على الخريطة' : '') + ')';
+    }
+    console.log('CONTACT/LOC', label.slice(0, 80));
+    pushHist(jid, 'user', label);
+    if (isGroup && !addrToBot(sock, inner.contactMessage || inner.contactsArrayMessage || inner.locationMessage || inner.liveLocationMessage)) return;
+    return enqueue(sock, jid, m, label + ' رد عليه بشكل طبيعي وقصير كأنه بعتلك حاجة على واتساب، واسأله لو محتاج حاجة عنها', jid);
+  }
   const text = (inner.conversation || inner.extendedTextMessage?.text || inner.imageMessage?.caption || inner.videoMessage?.caption || '').trim();
   const ctx = inner.extendedTextMessage?.contextInfo || inner.imageMessage?.contextInfo || inner.videoMessage?.contextInfo;
   const me = (sock.user.id || '').split(':')[0].split('@')[0];
