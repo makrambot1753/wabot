@@ -1104,10 +1104,10 @@ async function pdfChunk(buf, from, to, maxPages = 20) {
   (await out.copyPages(src, idx)).forEach(p => out.addPage(p));
   return { buf: Buffer.from(await out.save()), total, a, b };
 }
-async function say(sock, jid, m, text) {
+async function say(sock, jid, m, text, maxParts = 5) {
   const paras = text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); const parts = []; let cur = '';
   for (const p of paras) { if ((cur + '\n\n' + p).length > 900 && cur) { parts.push(cur); cur = p; } else cur = cur ? cur + '\n\n' + p : p; } if (cur) parts.push(cur);
-  for (let i = 0; i < Math.min(parts.length, 5); i++) { await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1200 + Math.min(2500, parts[i].length * 8)); await sock.sendMessage(jid, { text: noEmoji(parts[i]) }, i === 0 ? { quoted: m } : {}); }
+  for (let i = 0; i < Math.min(parts.length, maxParts); i++) { await sock.sendPresenceUpdate('composing', jid).catch(() => {}); await sleep(1200 + Math.min(2500, parts[i].length * 8)); await sock.sendMessage(jid, { text: noEmoji(parts[i]) }, i === 0 ? { quoted: m } : {}); }
   await sock.sendPresenceUpdate('paused', jid).catch(() => {});
 }
 function addrToBot(sock, obj) {
@@ -1130,13 +1130,32 @@ async function docText(buf, mime, fname) {
   }
   return '';
 }
+const STUDY_CHUNK_SYS = STUDY_SYS + ' انت دلوقتي بتذاكر جزء من ملف كبير مش الملف كله. اشرح اللي في الجزء اللي معاك بالتفصيل، من غير مقدمة ولا خاتمة، ومتشاورش على صفحات مش معاك.';
+const STUDY_ALL_SYS = STUDY_SYS + ' معاك دلوقتي شرح كل أجزاء الملف جزء جزء. لمّهم في شرح واحد متكامل ومتدرج للملف كله من غير تكرار، سيب كل التفاصيل المهمة، وخلّص باللي يتحفظ. لو صاحبك سأل سؤال محدد جاوبه من كل أجزاء الملف.';
+async function studyPdfAll(sock, jid, m, st, question, first) {
+  const total = first.total, pieces = []; let a = 1, guard = 0;
+  while (a <= total && guard++ < 15) {
+    const c = a === 1 ? first : await pdfChunk(st.buf, a, Math.min(total, a + 19));
+    const q = 'دي صفحات ' + c.a + ' لـ ' + c.b + ' من ملف من ' + total + ' صفحة. اشرح كل حاجة فيهم بالتفصيل.';
+    const t = await studyCall([{ inlineData: { mimeType: 'application/pdf', data: c.buf.toString('base64') } }], q, STUDY_CHUNK_SYS, 2000);
+    console.log('STUDY chunk', c.a, c.b, 'of', total, t ? t.length : 'fail');
+    if (t) pieces.push('صفحات ' + c.a + ' لـ ' + c.b + ':\n' + t);
+    a = c.b + 1;
+  }
+  if (!pieces.length) return say(sock, jid, m, 'السيستم تقيل عليا دلوقتي، ابعتلي تاني كمان شوية وهشرحهولك');
+  let out = pieces.length === 1 ? pieces[0].replace(/^صفحات [^\n]*\n/, '') : await studyCall([], question + '\n\nده شرح كل صفحات الملف (' + total + ' صفحة):\n\n' + pieces.join('\n\n'), STUDY_ALL_SYS, 2600);
+  if (!out) out = pieces.join('\n\n');
+  console.log('STUDY all pages', total, 'chunks', pieces.length, 'answer', out.length);
+  return say(sock, jid, m, out + '\n\n(قريت الملف كله، ' + total + ' صفحة)', 8);
+}
 async function studyRun(sock, jid, m, st, question, range) {
   let parts, note = '';
   if (st.kind === 'pdf') {
     const c = await pdfChunk(st.buf, range?.[0], range?.[1]);
+    console.log('STUDY pdf pages', c.a, c.b, 'of', c.total, 'bytes', c.buf.length);
+    if (!range && c.total > c.b) return studyPdfAll(sock, jid, m, st, question, c);
     parts = [{ inlineData: { mimeType: 'application/pdf', data: c.buf.toString('base64') } }];
     if (c.total > c.b - c.a + 1) note = '\n\n(قريت من صفحة ' + c.a + ' لـ ' + c.b + ' من ' + c.total + '. لو عايز جزء تاني قولي مثلاً: اشرح من صفحة ' + (c.b + 1) + ' لـ ' + Math.min(c.total, c.b + 20) + ')';
-    console.log('STUDY pdf pages', c.a, c.b, 'of', c.total, 'bytes', c.buf.length);
   } else parts = [{ inlineData: { mimeType: st.mime, data: st.buf.toString('base64') } }];
   const out = await studyCall(parts, question);
   if (!out) return say(sock, jid, m, 'السيستم تقيل عليا دلوقتي، ابعتلي تاني كمان شوية وهشرحهولك');
