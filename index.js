@@ -551,9 +551,11 @@ const STK_IDX = path.join(STK_DIR, 'index.json');
 fs.mkdirSync(STK_DIR, { recursive: true });
 const stk = () => { try { return JSON.parse(fs.readFileSync(STK_IDX, 'utf8')); } catch { return []; } };
 const saveStk = (l) => fs.writeFileSync(STK_IDX, JSON.stringify(l, null, 1));
+const SAVE_STICKERS = process.env.STICKER_SAVE === '1'; // off: he asked the bot to stop saving new stickers
 async function keepSticker(sock, m, inner) {
   const buf = await dl(m, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
   m._buf = buf;
+  if (!SAVE_STICKERS) { console.log('STICKER seen, saving off', buf.length); return; }
   const hash = (await import('crypto')).createHash('sha1').update(buf).digest('hex').slice(0, 16);
   const l = stk();
   if (l.some(x => x.id === hash)) return;
